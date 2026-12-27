@@ -38,7 +38,7 @@ class _Response:
 
 def _app_release(version="9.9.9", payload=b"installer-bytes", *, channel="stable"):
     digest = hashlib.sha256(payload).hexdigest()
-    url = (f"https://github.com/void-HaoNan/realtime-voice-chat/releases/download/"
+    url = (f"https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/"
            f"v{version}/{APP_ASSET_NAME}")
     return {
         "version": version,

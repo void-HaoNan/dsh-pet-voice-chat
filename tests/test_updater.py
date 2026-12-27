@@ -142,8 +142,8 @@ def test_structured_manifest_keeps_mirrors_and_integrity_fields(monkeypatch):
                 "dsh-pet-voice-chat-webm-chat-setup.exe": {
                     "fileName": "dsh-pet-voice-chat-webm-chat-setup.exe",
                     "urls": [
-                        "https://github.com/void-HaoNan/realtime-voice-chat/releases/download/v4.3.0/a.exe",
-                        "https://cdn.jsdelivr.net/gh/void-HaoNan/realtime-voice-chat@v4.3.0/a.exe",
+                        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.3.0/a.exe",
+                        "https://cdn.jsdelivr.net/gh/void-HaoNan/dsh-pet-voice-chat@v4.3.0/a.exe",
                     ],
                     "size": 123,
                     "sha256": "A" * 64,
@@ -190,7 +190,7 @@ def test_download_asset_verifies_size_and_sha256(tmp_path, monkeypatch):
     path = updater.download_asset(
         {
             "name": "dsh-pet-voice-chat-webm-chat-setup.exe",
-            "urls": ["https://github.com/void-HaoNan/realtime-voice-chat/releases/download/v4.3.0/a.exe"],
+            "urls": ["https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.3.0/a.exe"],
             "size": len(b"installer-payload"),
             "sha256": digest,
         },
@@ -212,7 +212,7 @@ def test_download_asset_rejects_untrusted_origin(tmp_path):
 def test_select_windows_installer_supports_legacy_and_structured_assets(monkeypatch):
     monkeypatch.setattr(updater, "os", _ns_shim(os, name="nt"))
     release = {
-        "assets": {"dsh-pet-voice-chat-webm-setup.exe": "https://github.com/void-HaoNan/realtime-voice-chat/releases/download/v4.3.0/a.exe"},
+        "assets": {"dsh-pet-voice-chat-webm-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.3.0/a.exe"},
         "asset_details": {},
     }
     asset = updater.select_windows_installer(release, include_chat=False)
@@ -221,18 +221,18 @@ def test_select_windows_installer_supports_legacy_and_structured_assets(monkeypa
 
 
 def test_repo_points_to_dsh_pet_voice_chat():
-    assert updater.REPO == "void-HaoNan/realtime-voice-chat"
-    assert updater.REPO_URL == "https://github.com/void-HaoNan/realtime-voice-chat"
-    assert updater.RELEASE_API == "https://api.github.com/repos/void-HaoNan/realtime-voice-chat/releases/latest"
+    assert updater.REPO == "void-HaoNan/dsh-pet-voice-chat"
+    assert updater.REPO_URL == "https://github.com/void-HaoNan/dsh-pet-voice-chat"
+    assert updater.RELEASE_API == "https://api.github.com/repos/void-HaoNan/dsh-pet-voice-chat/releases/latest"
     assert updater._UPDATE_JSON_URLS
     for url in updater._UPDATE_JSON_URLS:
-        assert "void-HaoNan/realtime-voice-chat" in url
+        assert "void-HaoNan/dsh-pet-voice-chat" in url
         assert "MerZlin" not in url
 
 
 def test_trusted_url_only_accepts_own_github_repo():
     assert updater._trusted_https_url(
-        "https://github.com/void-HaoNan/realtime-voice-chat/releases/download/v1.0.2/a.exe"
+        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v1.0.2/a.exe"
     ) is True
     assert updater._trusted_https_url(
         "https://github.com/MerZlin/dsh-pet-indesktop/releases/download/v4.3.0/a.exe"
@@ -263,7 +263,7 @@ def test_latest_release_no_published_release_is_graceful(monkeypatch):
 
 def test_trusted_url_rejects_repo_substring_bypass():
     assert updater._trusted_https_url(
-        "https://github.com/attacker/void-HaoNan/realtime-voice-chat/releases/download/v1/a.exe"
+        "https://github.com/attacker/void-HaoNan/dsh-pet-voice-chat/releases/download/v1/a.exe"
     ) is False
 
 
@@ -288,8 +288,8 @@ def test_download_asset_switches_mirror_on_http_exception(tmp_path, monkeypatch)
             chunk, payload = payload, b""
             return chunk
 
-    first = "https://github.com/void-HaoNan/realtime-voice-chat/releases/download/v1/a.exe"
-    second = "https://cdn.jsdelivr.net/gh/void-HaoNan/realtime-voice-chat@v1/a.exe"
+    first = "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v1/a.exe"
+    second = "https://cdn.jsdelivr.net/gh/void-HaoNan/dsh-pet-voice-chat@v1/a.exe"
 
     def fake_urlopen(req, *args, **kwargs):
         url = getattr(req, "full_url", str(req))

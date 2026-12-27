@@ -31,4 +31,4 @@
 
 ## 5. 联系与授权
 
-如需商业授权、品牌使用许可或对名称/标识使用有疑问，请通过项目仓库 `https://github.com/void-HaoNan/realtime-voice-chat` 联系维护者。
+如需商业授权、品牌使用许可或对名称/标识使用有疑问，请通过项目仓库 `https://github.com/void-HaoNan/dsh-pet-voice-chat` 联系维护者。
