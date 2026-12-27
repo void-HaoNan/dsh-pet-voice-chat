@@ -1360,7 +1360,7 @@ class PetSpeechBubble(QFrame):
                         max(1, remaining) if remaining >= 0 else dwells[page_index]
                     )
                     duration_ms = total_ms
-                self._page_indicator.setText(self._page_indicator_text(page_index))
+                self._set_page_indicator(page_index, max_width=column)
                 self._page_indicator.show()
             else:
                 self._reset_paging()
@@ -1731,6 +1731,22 @@ class PetSpeechBubble(QFrame):
         self._page_indicator.setText("")
         self._page_indicator.hide()
 
+    def _set_page_indicator(self, index: int, *, max_width: int | None = None) -> None:
+        """设置页码提示并按气泡列宽省略——单行 QLabel 的 sizeHint 过宽会把整个
+        气泡顶出可用区（回退字体更宽的平台上实测：气泡 476px > 可用区 420px）。"""
+        text = self._page_indicator_text(index)
+        limit = int(max_width) if max_width else 0
+        if text and limit > 0:
+            try:
+                # 先 polish 再量：QSS 里的字号（随文字缩放系数放大）只有 polish 后
+                # 才反映到 fontMetrics，否则拿默认小字号量出"装得下"、实际渲染却超宽。
+                self._page_indicator.ensurePolished()
+                text = self._page_indicator.fontMetrics().elidedText(
+                    text, Qt.TextElideMode.ElideRight, limit)
+            except Exception:  # noqa: BLE001 - 度量失败时退回原文
+                pass
+        self._page_indicator.setText(text)
+
     def _page_indicator_text(self, index: int) -> str:
         """页码提示：常规多页只显示圆点；截断/常驻/交互多页附带文字提示。"""
         total = len(self._pages)
@@ -1779,7 +1795,7 @@ class PetSpeechBubble(QFrame):
                                         bubble_max_lines(text, keep_breaks=self._multi_line),
                                         keep_breaks=self._multi_line)
             self.label.setText(text)
-            self._page_indicator.setText(self._page_indicator_text(index))
+            self._set_page_indicator(index, max_width=self.label.width())
             fade_in = QPropertyAnimation(effect, b"opacity", self)
             fade_in.setDuration(PAGE_FADE_IN_MS)
             fade_in.setStartValue(0.0)
