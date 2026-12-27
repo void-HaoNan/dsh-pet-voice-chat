@@ -337,8 +337,11 @@ def test_quick_chat_enter_sends_through_existing_chat_service(tmp_path):
         quick.input.returnPressed.emit()
         assert len(stub.sent) == 1
         messages, _settings = stub.sent[0]
-        assert [m.get("content") for m in messages if m.get("role") == "user"] == [
-            "主人今天也要加油"]
+        user_contents = [m.get("content") for m in messages if m.get("role") == "user"]
+        assert len(user_contents) == 1
+        assert user_contents[0].startswith("主人今天也要加油")
+        # 真实 PromptBuilder 会在用户原话后追加 <memory_context>（时间信息/记忆）
+        assert "<memory_context>" in user_contents[0]
     finally:
         shell._close_quick_chat()
         shell._delete_runtime_marker()

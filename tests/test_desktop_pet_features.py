@@ -2764,7 +2764,8 @@ def test_product_copy_has_no_external_brand_reference():
             # Competitive research records source names by design; they are
             # evidence, not user-facing product copy.
             if (
-                path.name in {"test_agent_link.py"}
+                # 语音场景用例刻意用外部 Agent 名（Claude/Cursor 等）当"别的 Agent"示例
+                path.name in {"test_agent_link.py", "test_voice_scene.py"}
                 or path.as_posix().endswith("pet/agent_link/__init__.py")
                 or path.name.endswith("-RESEARCH.md")
                 # Contributor/change reports are repository evidence, not

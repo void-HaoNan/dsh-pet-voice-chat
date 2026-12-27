@@ -228,6 +228,7 @@ class _LocalInstaller(QWidget):
         self._on_installed = on_installed
         self._on_changed = on_changed
         self._btn = QPushButton("从本地文件安装…", self)
+        self._btn.setAutoDefault(False)
         self._btn.clicked.connect(self._pick)
         self._status = QLabel("", self)
         self._status.setObjectName("settingHint")
@@ -420,6 +421,7 @@ class _BatchDownloader(QWidget):
         self._on_changed = on_changed
         total = sum(p.bytes for p in self._parts)
         self._btn = QPushButton(f"一键下载全部（{_fmt_mb(total)}）", self)
+        self._btn.setAutoDefault(False)
         self._btn.clicked.connect(self._start)
         self._status = QLabel("", self)
         self._status.setObjectName("settingHint")
@@ -505,6 +507,7 @@ class _Downloader(QWidget):
         self._on_installed = on_installed
         self._on_changed = on_changed
         self._btn = QPushButton(f"下载 {part.name}（{_fmt_mb(part.bytes)}）", self)
+        self._btn.setAutoDefault(False)
         self._btn.clicked.connect(self._start)
         self._status = QLabel("", self)
         self._status.setObjectName("settingHint")
@@ -854,6 +857,7 @@ def build_content(dialog=None) -> QWidget:
                                  preview=_preview_pixmap(p["path"]), parent=content)
                 if not p.get("active"):
                     use = QPushButton("使用这套")
+                    use.setAutoDefault(False)
                     use.clicked.connect(
                         lambda _checked=False, path=p["path"], btn=use: _on_use_clicked(path, btn))
                     card.add_action(use)

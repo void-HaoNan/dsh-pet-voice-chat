@@ -156,6 +156,24 @@ def _last_user(messages):
     return messages[-1]["content"]
 
 
+_WEEKDAYS_ZH = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+
+
+def _local_now_stamp(dt: datetime) -> str:
+    """产品按**系统本地时区**展示当前时间（``clock().astimezone()``）。
+
+    期望值必须跟着跑测试这台机器的本地时区走：CI runner 是 UTC、开发机是 +08:00，
+    写死 "15:30" 只能在 +08 机器上过（2026-12-27 CI 实测 07:30 vs 15:30）。
+    """
+    local = dt.astimezone()
+    return (f"{local.strftime('%Y-%m-%d')} {_WEEKDAYS_ZH[local.weekday()]} "
+            f"{local.strftime('%H:%M')}")
+
+
+def _local_short_stamp(dt: datetime) -> str:
+    return dt.astimezone().strftime("%m-%d %H:%M")
+
+
 # ---------------------------------------------------------------- A1 时间/说话人/窗口
 
 
@@ -166,7 +184,8 @@ def test_context_defaults_raised_to_4000():
 
 
 def test_build_messages_injects_current_time_and_keeps_system_static():
-    clock = FixedClock(datetime(2026, 12, 24, 15, 30, tzinfo=TZ))
+    first = datetime(2026, 12, 24, 15, 30, tzinfo=TZ)
+    clock = FixedClock(first)
     svc, chat, _tts, _player = make_service(clock=clock)
     svc._on_final("现在几点")
     messages = chat.sent[0][1]
@@ -174,17 +193,19 @@ def test_build_messages_injects_current_time_and_keeps_system_static():
     content = _last_user(messages)
     assert content.startswith("现在几点")
     assert "<time_context>" in content
-    assert "【当前时间】2026-12-24 星期四 15:30" in content
+    assert f"【当前时间】{_local_now_stamp(first)}" in content
     # 时钟推进后 system 仍恒等（前缀缓存友好），时间块仍注入
-    clock.dt = datetime(2026, 12, 24, 16, 5, tzinfo=TZ)
+    second = datetime(2026, 12, 24, 16, 5, tzinfo=TZ)
+    clock.dt = second
     svc._on_final("那现在呢")
     messages2 = chat.sent[1][1]
     assert messages2[0] == messages[0]
-    assert "16:05" in _last_user(messages2)
+    assert f"【当前时间】{_local_now_stamp(second)}" in _last_user(messages2)
 
 
 def test_history_render_has_timestamps_and_elapsed_since_last_turn():
-    clock = FixedClock(datetime(2026, 12, 24, 12, 30, tzinfo=TZ))
+    start = datetime(2026, 12, 24, 12, 30, tzinfo=TZ)
+    clock = FixedClock(start)
     svc, chat, _tts, _player = make_service(clock=clock)
     svc._turn_user_text = "早"
     svc._spoken_text = "早呀。"
@@ -195,10 +216,10 @@ def test_history_render_has_timestamps_and_elapsed_since_last_turn():
     clock.advance(hours=3)
     svc._on_final("刚才聊了多久")
     messages = chat.sent[0][1]
-    assert messages[1]["content"].startswith("[12-24 12:30] 早")
-    assert messages[2]["content"].startswith("[12-24 12:30] 早呀。")
+    assert messages[1]["content"].startswith(f"[{_local_short_stamp(start)}] 早")
+    assert messages[2]["content"].startswith(f"[{_local_short_stamp(start)}] 早呀。")
     content = _last_user(messages)
-    assert "【当前时间】2026-12-24 星期四 15:30" in content
+    assert f"【当前时间】{_local_now_stamp(clock.dt)}" in content
     assert "【距上次对话】约 3 小时前" in content
 
 
@@ -213,7 +234,7 @@ def test_external_history_gets_speaker_tag_wrapper_and_system_rule():
     messages = svc._build_messages("新话")
     assert EXTERNAL_UNTRUSTED_RULE in messages[0]["content"]
     rendered_user = messages[1]["content"]
-    assert "[12-24 15:30]" in rendered_user
+    assert f"[{_local_short_stamp(now)}]" in rendered_user
     assert "【弹幕·甲】" in rendered_user
     assert '<external_content source="live_danmaku"' in rendered_user
     assert "主播在吗" in rendered_user

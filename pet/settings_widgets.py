@@ -1509,15 +1509,26 @@ class SettingRow(QFrame):
             accessories += 6 * (count + 1)
         label_width = max(24, width - accessories)
         need = 24
+        # 估算宽度（行宽减附件）之外，再按标签**实际布局宽度**算一次取较大值：
+        # 附件尺寸/字体回退在不同机器上略有出入（CI runner 缺中文字体时回退字体更宽），
+        # 只按估算宽会低估换行高度 → 标题第二行被裁（2026-12-27 CI 实测 need=34 vs 24）。
+        widths = [label_width]
         try:
-            rect = self.label.fontMetrics().boundingRect(
-                QRect(0, 0, label_width, 0),
-                int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
-                self.label.text(),
-            )
-            need = max(24, int(rect.height()))
+            actual = int(self.label.width())
+            if actual > 0:
+                widths.append(max(24, actual))
         except Exception:  # noqa: BLE001
             pass
+        for width_for_text in widths:
+            try:
+                rect = self.label.fontMetrics().boundingRect(
+                    QRect(0, 0, width_for_text, 0),
+                    int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap),
+                    self.label.text(),
+                )
+                need = max(need, int(rect.height()))
+            except Exception:  # noqa: BLE001
+                pass
         try:
             if row.minimumHeight() != need or row.maximumHeight() != need:
                 row.setFixedHeight(need)

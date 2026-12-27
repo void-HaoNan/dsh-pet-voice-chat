@@ -912,7 +912,7 @@ class TestPhase3VisionLinkAndDryRun:
             # 1. 默认情况：vision_same_as_chat=True -> 使用聊天 provider
             eff = effective_proactive_config({"prefer_free_provider": True})
             p, _ = watcher._resolve_vision_provider(eff)
-            assert p.model == "deepseek-v4-flash"
+            assert p.model == "deepseek-flash"
 
             # 2. 勾选 prefer_free_provider 且配置独立 GLM 视觉
             chat_data = cfg.data["chat"]

@@ -41,7 +41,10 @@ def _isolated_tmp_root():
     import tempfile
     from pathlib import Path
 
-    root = Path(tempfile.mkdtemp(prefix="dsh-pytest-"))
+    # .resolve()：GH Windows runner 的 %TEMP% 是 8.3 短路径（C:\Users\RUNNER~1\...），
+    # 测试里大量拿 tmp_path 与 Path.resolve()/realpath 结果比对，不规范化会在 CI
+    # 全族误报（本机 %TEMP% 是长路径，看不出问题）。
+    root = Path(tempfile.mkdtemp(prefix="dsh-pytest-")).resolve()
     yield root
     # 仅在普通本地环境收尾清理；沙箱安全删除环境下删除会被转进回收站，交给系统临时目录清理。
     if os.environ.get("CODEBUDDY_SAFE_DELETE_SANDBOX") != "1":
