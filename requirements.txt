@@ -39,7 +39,11 @@ aiohttp>=3.9
 # requirements-voice-packs.txt：核心安装包不再携带语音 ML 运行时，语音组件由向导
 # 一键从外部源下载或开发环境按该文件安装。核心构建脚本显式 --exclude-module
 # faster_whisper / ctranslate2 / torch / transformers / qwen_asr，产物门禁校验。
-tokenizers>=0.19
+# 上限 <1：tokenizers 1.0 移除了 ``Tokenizer.encode``（2026-12-27 CI 实测 1.0.1：
+# "'tokenizers.Tokenizer' object has no attribute 'encode'"），pet/memory/embedding.py
+# 的语义编码器会静默降级为 BM25（记忆检索退回词法）。升级到 1.x 前须先适配 API
+# 并复跑 tests/test_memory_embedding.py 的真实模型编码用例。
+tokenizers>=0.19,<1
 
 # —— 歌词显示（可选，历史保留）——
 # 原「显示歌词」功能靠 Windows 系统媒体控制（SMTC）读取当前播放的曲目；当前检出
