@@ -287,6 +287,9 @@ def test_repo_points_to_dsh_pet_voice_chat():
     for url in updater._UPDATE_JSON_URLS:
         assert "void-HaoNan/dsh-pet-voice-chat" in url
         assert "MerZlin" not in url
+    # 仓库默认分支是 master：jsDelivr 的 @main 会 404（2026-12-27 实测），必须用 @master
+    assert all(url.endswith("@master/update.json") for url in updater._UPDATE_JSON_URLS)
+    assert not any("@main/" in url for url in updater._UPDATE_JSON_URLS)
 
 
 def test_trusted_url_only_accepts_own_github_repo():

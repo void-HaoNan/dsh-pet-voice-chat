@@ -1,4 +1,4 @@
-# PR / main 门禁（Windows 单平台：本仓库只发行 Windows 10/11 x64，见
+# PR / master 门禁（Windows 单平台：本仓库只发行 Windows 10/11 x64，见
 # docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md）。
 #
 # 只做「判红绿」：不构建安装包、不上传产物、不发布 Release（打包上传归
@@ -8,9 +8,9 @@ name: PR Test
 
 on:
   pull_request:
-    branches: [main]
+    branches: [master]
   push:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
     inputs:
       source_ref:

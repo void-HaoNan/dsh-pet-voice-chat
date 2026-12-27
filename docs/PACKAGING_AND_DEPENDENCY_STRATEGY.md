@@ -121,7 +121,7 @@
 4. 安装 Inno Setup（runner 未预装时 `choco install innosetup`）
 5. `scripts/build_release.ps1`：`build_onedir.ps1 -Variant release`（暂存素材排除 frameseq；内部已含全部产物门禁与启动冒烟）→ 签 exe → 打 portable zip → `ISCC /DMyAppVersion=<version>` → 签安装器 → `scripts/verify_installer.ps1`（静默安装 → `--self-check` → 静默卸载保留数据）→ `gen_update_manifest.py --write` + `--check`（同时写 `SHA256SUMS.txt`）
 6. 独立复核门禁：`python scripts/release_gate.py --app-dir dist-onedir/dsh-pet-voice-chat --smoke --report dist-onedir/release-gate.json`
-7. 上传 artifact（tag 推送始终上传；手动 dispatch 需显式 `upload_artifact=true`）；**仅 `v*` tag 推送时**用 `softprops/action-gh-release` 创建 GitHub Release 并上传 `dsh-pet-voice-chat-setup.exe`、`dsh-pet-voice-chat-portable.zip`、`SHA256SUMS.txt`、`update.json`，随后把 `update.json` 提交回 `main`（更新器从 jsDelivr `@main/update.json` 拉取清单）
+7. 上传 artifact（tag 推送始终上传；手动 dispatch 需显式 `upload_artifact=true`）；**仅 `v*` tag 推送时**用 `softprops/action-gh-release` 创建 GitHub Release 并上传 `dsh-pet-voice-chat-setup.exe`、`dsh-pet-voice-chat-portable.zip`、`SHA256SUMS.txt`、`update.json`，随后把 `update.json` 提交回 `master`（更新器从 jsDelivr `@master/update.json` 拉取清单）
 
 > 帧序列（frameseq）不随包，构建流程**没有**素材预转换/缓存步骤（`prepare_frameseq_bundle.py` / `check_frameseq_bundle.py` 仅用于打角色动画包）。
 
@@ -163,7 +163,7 @@
   - `--write` 同时把 `SHA256SUMS.txt`（`<sha256>  <name>`，`sha256sum -c` 兼容）写进 `dist-onedir/`；
   - `--check` 校验 `update.json` 与本次产物一致（版本、sha256、size、`SHA256SUMS.txt`），发布流水线里必过；
   - `--check-tag` 校验 tag 与版本一致（`vX.Y.Z` 形式必须等于 `v<version>`，分支名忽略）；
-  - 提交策略（已实现）：tag 推送时 Release 同时上传 `update.json` 资产并由 CI 把 `update.json` 提交回 `main`（更新器目前从 jsDelivr `@main/update.json` 拉取）。
+  - 提交策略（已实现）：tag 推送时 Release 同时上传 `update.json` 资产并由 CI 把 `update.json` 提交回 `master`（更新器目前从 jsDelivr `@master/update.json` 拉取；仓库默认分支是 master）。
 - 自动更新默认策略保持不变（默认关闭、仅空闲且语音服务未运行时执行、保留上一版回滚），P0 不改行为。
 
 ### 2.5 代码签名

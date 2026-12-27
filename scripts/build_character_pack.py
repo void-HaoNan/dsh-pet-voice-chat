@@ -11,7 +11,7 @@
     <id>-<version>-<variant>-<WxH>.core.zip
     <id>-<version>-<variant>-<WxH>.extra1.zip（可能还有 extra2/extra3…）
     <id>-<version>.registry.json      ← 本版注册表片段
-    packs-index.json（仓库根）         ← 自动并入的总清单（jsdelivr @main 服务）
+    packs-index.json（仓库根）         ← 自动并入的总清单（jsdelivr @master 服务）
 
 发布门：打完包会把两个分件**真装进临时目录**（完整走解包预算/结构校验/发行
 身份/逐 clip 摘要/解码抽查/画布比对），再查 core 闭包——门不过不许发。
@@ -174,7 +174,7 @@ def main() -> int:
     ap.add_argument("--app-min", default="0.1.0")
     ap.add_argument("--index", default="packs-index.json",
                     help="要并入的总清单（相对仓库根；默认 packs-index.json，"
-                         "即 jsdelivr @main 服务的那份）")
+                         "即 jsdelivr @master 服务的那份）")
     ap.add_argument("--skip-verify", action="store_true",
                     help="跳过发布门（把分件真装进临时目录 + core 闭包校验）")
     args = ap.parse_args()
@@ -296,7 +296,7 @@ def main() -> int:
                 raise SystemExit("发布门失败：运行时采纳闸门不过（" + "; ".join(bad[:5]) + "）")
         print("发布门：分件真实安装 + core 闭包 + 运行时采纳闸门 全部通过")
 
-    # 并入总清单（jsdelivr @main 服务的那份）：同 (id,variant,version,canvas)
+    # 并入总清单（jsdelivr @master 服务的那份）：同 (id,variant,version,canvas)
     # 条目整体替换，其余保留——发新素材包不需要用户更新应用。
     index_path = REPO_ROOT / args.index
     if index_path.is_file():

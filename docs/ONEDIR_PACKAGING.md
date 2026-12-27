@@ -8,7 +8,7 @@
 - **角色帧序列（frameseq）不随包**：帧序列是 106 段 webm 逐帧解码的无损 WebP（~2 万帧、1.4 GB），改由设置页按 `packs-index.json` 的 core/extra 分件下载；安装包只带源 webm 视频（~54 MB，未装素材包时回退播放）。`build_onedir.ps1` 用 `robocopy /XD frameseq` 暂存 `assets\characters`（暂存树 `build\bundle-assets\characters`），构建不再调用 `check_frameseq_bundle.py`（该脚本保留给打角色包时校验素材源）。产物总大小上限 `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`。
 - 本地语音模型（faster-whisper / Qwen3）与 GPT-SoVITS 整合包由用户在首次向导或「模型与 API」的组件状态卡确认后从外部源（hf-mirror / huggingface）下载，存用户数据目录。
 - 构建脚本：`scripts/build_onedir.ps1`（Windows，默认 `-Variant release`；`webm-chat` / `webm` / `gif-chat` / `gif` 为内部变体）；`scripts/build_linux.sh`、`scripts/build_macos.sh` 为历史保留脚本，不参与发行。chat 变体与 no-chat 变体（no-chat 用 `--exclude-module pet.chat`）。旧 webm 变体安装器 AppId 为 `{ED2590E4-A968-4E8D-B7C4-75DFE012D0E9}`（与正式安装器 `{3424d6cc-af3c-4383-8797-ab520b923aa6}` 不同，不能共用）。
-- 正式发行编排：`scripts/build_release.ps1`（onedir release 构建 → 签 exe → portable zip → ISCC 安装器 → 签安装器 → `scripts/verify_installer.ps1` 安装/自检/静默卸载冒烟 → `scripts/gen_update_manifest.py --write/--check` 生成并校验 `update.json` 与 `SHA256SUMS.txt`）；CI 入口 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 Release 并把 `update.json` 提交回 main；手动 dispatch 只构建不发布），PR 门禁为 `.github/workflows/pr-test.yml`（ruff + `scripts/ci_shards.py` 分片）。
+- 正式发行编排：`scripts/build_release.ps1`（onedir release 构建 → 签 exe → portable zip → ISCC 安装器 → 签安装器 → `scripts/verify_installer.ps1` 安装/自检/静默卸载冒烟 → `scripts/gen_update_manifest.py --write/--check` 生成并校验 `update.json` 与 `SHA256SUMS.txt`）；CI 入口 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 Release 并把 `update.json` 提交回 master；手动 dispatch 只构建不发布），PR 门禁为 `.github/workflows/pr-test.yml`（ruff + `scripts/ci_shards.py` 分片）。
 - 版本与签名：版本唯一来源 `pet/__init__.py::__version__`，发布 tag 必须等于 `v<version>`；`scripts/gen_version_info.py` 生成 PyInstaller `--version-file`（`FileVersion` / `ProductVersion` / 中文产品名）；`scripts/sign_windows.ps1` 在提供 `DSH_SIGN_PFX_BASE64` / `DSH_SIGN_PFX_PASSWORD` 时签名并校验，否则打印跳过、产出未签名包（P0 不阻塞）。
 - 冻结自检：`<exe> --self-check [--self-check-out report.json]`（`packaging/frozen_selfcheck.py`）在冻结进程内验证关键运行时 import、随包资源与 ffmpeg，安装器冒烟与 CI 都调用它。
 - 产物校验命令：
@@ -65,7 +65,7 @@
 ### 2.2 分发与合规边界
 
 - 公开核心 MIT；私有直播插件 `dsh-pet-live` 独立仓库维护，7 天试用 + 一次性买断仅约束插件能力，不改变核心开源许可。
-- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持口径一致：`update.json` 由 `scripts/gen_update_manifest.py` 从真实产物生成（含 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`），tag 推送时随 Release 附件上传并提交回 main（更新器从 jsDelivr `@main/update.json` 拉取）；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
+- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持口径一致：`update.json` 由 `scripts/gen_update_manifest.py` 从真实产物生成（含 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`），tag 推送时随 Release 附件上传并提交回 master（更新器从 jsDelivr `@master/update.json` 拉取）；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
 - 隐私/商标/第三方许可细节见根目录 `PRIVACY.md`、`TRADEMARK.md`、`THIRD_PARTY_BUNDLE.md`、`THIRD_PARTY_NOTICES.md`。
 
 ### 2.3 常见故障

@@ -1,7 +1,7 @@
 # Windows 正式发行流水线（单平台；本仓库只发行 Windows 10/11 x64）。
 #
 # 触发：
-#   - push tag v*        → 全量构建 + 签名 + 安装器冒烟 + 清单校验 + 发布 Release + 提交 update.json 到 main
+#   - push tag v*        → 全量构建 + 签名 + 安装器冒烟 + 清单校验 + 发布 Release + 提交 update.json 到 master
 #   - workflow_dispatch  → 全量构建（dry-run）；上传产物需显式打开 upload_artifact
 #
 # 唯一构建入口是 scripts/build_release.ps1（onedir release 变体 → 签 exe → portable zip →
@@ -130,16 +130,16 @@ jobs:
             dist-onedir/SHA256SUMS.txt
             update.json
 
-      - name: Commit update.json to main
-        # 更新器从 jsDelivr @main/update.json 拉取清单，Release 资产只是备份；
-        # 不把清单提交回 main，已安装客户端就看不到新版本。
+      - name: Commit update.json to master
+        # 更新器从 jsDelivr @master/update.json 拉取清单（仓库默认分支是 master），
+        # Release 资产只是备份；不把清单提交回 master，已安装客户端就看不到新版本。
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           set -euo pipefail
           cp update.json "$RUNNER_TEMP/update.json"
-          git fetch origin main
-          git checkout -B main origin/main
+          git fetch origin master
+          git checkout -B master origin/master
           cp "$RUNNER_TEMP/update.json" update.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -149,4 +149,4 @@ jobs:
           fi
           git add update.json
           git commit -m "chore(release): update.json for ${GITHUB_REF_NAME}"
-          git push origin main
+          git push origin master

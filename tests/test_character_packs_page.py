@@ -28,6 +28,15 @@ def _write_pack(root: Path, cid: str, folder: str, *, clips=3, broken=False) -> 
     return d
 
 
+def test_default_registry_urls_use_repo_default_branch():
+    """仓库默认分支是 master：jsDelivr 的 @main 在本仓会 404（2026-12-27 实测）。"""
+    from pet import character_packs_page as page
+    jsdelivr = [u for u in page.DEFAULT_REGISTRY_URLS if "jsdelivr.net" in u]
+    assert jsdelivr, "应保留 jsDelivr 镜像线路"
+    assert all("@master/packs-index.json" in u for u in jsdelivr), jsdelivr
+    assert not any("@main/" in u for u in page.DEFAULT_REGISTRY_URLS)
+
+
 def test_installed_packs_empty(tmp_path):
     assert page.installed_packs(tmp_path) == []
 

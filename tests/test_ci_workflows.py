@@ -190,10 +190,10 @@ class TestPrTestWorkflow:
 
     def test_keeps_pr_integration_trigger_and_main_push(self):
         text = _text(PR_TEST)
-        # PR 集成语义（合并提交后才判红绿）+ main push 回归，不许为「同一 SHA」
+        # PR 集成语义（合并提交后才判红绿）+ master push 回归，不许为「同一 SHA」
         # 把 PR 触发删掉或换成 head 检出
         assert "pull_request:" in text
-        assert "branches: [main]" in text
+        assert "branches: [master]" in text, "仓库默认分支是 master，PR/push 门禁必须挂在它上面"
         assert "workflow_dispatch:" in text
 
     def test_has_manual_dispatch_with_source_ref(self):
@@ -413,11 +413,11 @@ UPLOAD_TRUTH_TABLE = [
     # tag 推送：始终上传（发布路径，未经手动开关）
     ("push", "refs/tags/v1.0.0", None, True),
     # 普通分支 push：不上传
-    ("push", "refs/heads/main", None, False),
+    ("push", "refs/heads/master", None, False),
     # 手动 + 默认开关 false：不上传
-    ("workflow_dispatch", "refs/heads/main", {"upload_artifact": "false"}, False),
+    ("workflow_dispatch", "refs/heads/master", {"upload_artifact": "false"}, False),
     # 手动 + 显式打开：上传（任何 ref 都算，包括分支 ref）
-    ("workflow_dispatch", "refs/heads/main", {"upload_artifact": "true"}, True),
+    ("workflow_dispatch", "refs/heads/master", {"upload_artifact": "true"}, True),
     # 手动把运行 ref 选到 tag + 默认开关 false —— 不许上传
     ("workflow_dispatch", "refs/tags/v1.0.0", {"upload_artifact": "false"}, False),
     # 手动同一 ref + 显式打开 —— 允许上传（授权语义只由开关决定）
@@ -427,9 +427,9 @@ UPLOAD_TRUTH_TABLE = [
 # Release 事件真值表：只有 push + tag 才发布，手动任何 ref（含 tag）都不许发布
 RELEASE_TRUTH_TABLE = [
     ("push", "refs/tags/v1.0.0", True),
-    ("push", "refs/heads/main", False),
+    ("push", "refs/heads/master", False),
     ("workflow_dispatch", "refs/tags/v1.0.0", False),
-    ("workflow_dispatch", "refs/heads/main", False),
+    ("workflow_dispatch", "refs/heads/master", False),
 ]
 
 
@@ -459,14 +459,14 @@ class TestReleaseBoundary:
             )
 
     def test_update_json_commit_matches_release_boundary(self):
-        # 提交清单回 main 与发布 Release 同边界：手动 dispatch 不得改 main
-        condition = _if_condition(_step_block(_text(BUILD), "Commit update.json to main"))
+        # 提交清单回 master 与发布 Release 同边界：手动 dispatch 不得改 master
+        condition = _if_condition(_step_block(_text(BUILD), "Commit update.json to master"))
         for event_name, ref, expected in RELEASE_TRUTH_TABLE:
             actual = _eval_if(condition, event_name=event_name, ref=ref)
             assert actual is expected, f"event={event_name} ref={ref} → 提交={actual}"
-        run = _run_text(_step_block(_text(BUILD), "Commit update.json to main"))
+        run = _run_text(_step_block(_text(BUILD), "Commit update.json to master"))
         assert "update.json" in run
-        assert "git push origin main" in run
+        assert "git push origin master" in run
 
 
 # ------------------------------------------------------- 发行编排脚本（ps1）

@@ -27,18 +27,19 @@ from .updater import REPO, _trusted_https_url
 
 ENV_REGISTRY = "PET_PACK_REGISTRY"
 
-#: 官方角色包清单地址（按序尝试）。清单随仓库 main 分支更新——**发新素材包不需要
+#: 官方角色包清单地址（按序尝试）。清单随仓库默认分支 master 更新——**发新素材包不需要
 #: 用户更新应用**（这是清单不内置的原因）。``PET_PACK_REGISTRY`` 环境变量仍可
 #: 整体覆盖（测试/自建源）。
 #:
 #: 链路设计（实机踩出来的）：jsdelivr 三镜像优先（国内拉小文件快，但新清单要等
-#: main 合并 + 缓存刷新，且偶发不可达）；**Release 资产地址兜底**（首次发布后就
-#: 永远存在，jsdelivr 404/不可达时用户不至于看到空页）。主清单以 main 为准，
-#: Release 副本由发布脚本同步（见 docs/PACK-PUBLISHING.md §3）。
+#: master 合并 + 缓存刷新，且偶发不可达）；**Release 资产地址兜底**（首次发布后就
+#: 永远存在，jsdelivr 404/不可达时用户不至于看到空页）。主清单以 master 为准
+#: （jsDelivr 的 ``@main`` 在本仓库会 404——默认分支是 master），Release 副本由发布
+#: 脚本同步（见 docs/PACK-PUBLISHING.md §3）。
 DEFAULT_REGISTRY_URLS: tuple[str, ...] = (
-    f"https://cdn.jsdelivr.net/gh/{REPO}@main/packs-index.json",
-    f"https://fastly.jsdelivr.net/gh/{REPO}@main/packs-index.json",
-    f"https://gcore.jsdelivr.net/gh/{REPO}@main/packs-index.json",
+    f"https://cdn.jsdelivr.net/gh/{REPO}@master/packs-index.json",
+    f"https://fastly.jsdelivr.net/gh/{REPO}@master/packs-index.json",
+    f"https://gcore.jsdelivr.net/gh/{REPO}@master/packs-index.json",
     f"https://github.com/{REPO}/releases/download/assets-v1/packs-index.json",
 )
 
