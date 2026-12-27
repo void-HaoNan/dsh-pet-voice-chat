@@ -310,7 +310,7 @@ def test_real_model_encodes_cosine_and_semantic_retrieval(monkeypatch):
     try:
         assert encoder.available() is True
         query_vec = encoder.encode_query("用户喜欢喝什么咖啡")
-        assert query_vec is not None and len(query_vec) == MODEL_DIM
+        assert query_vec is not None and len(query_vec) == MODEL_DIM, getattr(encoder, "last_error", "")
         assert math.isclose(
             sum(x * x for x in query_vec), 1.0, rel_tol=1e-5, abs_tol=1e-5)
 

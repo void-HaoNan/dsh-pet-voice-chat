@@ -118,6 +118,13 @@ def chime_service(tmp_path, monkeypatch):
         def setVolume(self, value: float) -> None:  # noqa: N802 - 对齐 Qt API
             pass
 
+    # 合成尝试不依赖本机 keyring / 本地 TTS 服务：给一个永远可用的假尝试。
+    # 否则没配 TTS 的机器（CI runner）上 _usable_attempts() 返回空 → _fire 走
+    # missing-tts 降级、不起 worker（本机因 keyring 里有 Doubao Key 而看不出问题）。
+    from types import SimpleNamespace
+
+    fake_attempt = SimpleNamespace(provider="stub", values={"voice": "stub"}, ext="wav")
+    monkeypatch.setattr(service, "_usable_attempts", lambda: (fake_attempt,))
     service._player = _FakePlayer()
     service._audio_out = _FakeAudioOut()
     service._ensure_player = lambda: True

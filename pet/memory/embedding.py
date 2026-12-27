@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import sys
@@ -26,6 +27,8 @@ from array import array
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Sequence
+
+logger = logging.getLogger(__name__)
 
 MODEL_NAME = "bge-small-zh-v1.5"
 MODEL_DIM = 512
@@ -469,6 +472,8 @@ class EmbeddingEncoder:
         self._model_file = ""
         self._closed = False
         self._failed = False
+        #: 最近一次加载/推理失败的摘要（诊断用；降级行为不变，仍返回 None/False）
+        self._last_error = ""
         self._verify_cache: ModelCheck | None = None
         self._warmup_thread: threading.Thread | None = None
         if auto_warmup:
@@ -483,6 +488,11 @@ class EmbeddingEncoder:
     @property
     def model_name(self) -> str:
         return MODEL_NAME
+
+    @property
+    def last_error(self) -> str:
+        """最近一次加载/推理失败的原因（成功为空串）。"""
+        return self._last_error
 
     @property
     def dim(self) -> int:
@@ -559,7 +569,9 @@ class EmbeddingEncoder:
                 self._session = session
                 self._model_file = check.model_file
                 return True
-            except Exception:
+            except Exception as exc:  # noqa: BLE001
+                self._last_error = f"{type(exc).__name__}: {exc}"
+                logger.warning("语义模型加载失败（降级 BM25）：%s", self._last_error)
                 self._session = None
                 self._tokenizer = None
                 self._failed = True
@@ -684,7 +696,9 @@ class EmbeddingEncoder:
                     if vec is None:
                         return None
                     return vec
-                except Exception:
+                except Exception as exc:  # noqa: BLE001
+                    self._last_error = f"{type(exc).__name__}: {exc}"
+                    logger.warning("语义向量推理失败（降级 BM25）：%s", self._last_error)
                     self._failed = True
                     self._session = None
                     self._tokenizer = None

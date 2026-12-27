@@ -1735,16 +1735,17 @@ class PetSpeechBubble(QFrame):
         """设置页码提示并按气泡列宽省略——单行 QLabel 的 sizeHint 过宽会把整个
         气泡顶出可用区（回退字体更宽的平台上实测：气泡 476px > 可用区 420px）。"""
         text = self._page_indicator_text(index)
-        limit = int(max_width) if max_width else 0
-        if text and limit > 0:
-            try:
-                # 先 polish 再量：QSS 里的字号（随文字缩放系数放大）只有 polish 后
-                # 才反映到 fontMetrics，否则拿默认小字号量出"装得下"、实际渲染却超宽。
-                self._page_indicator.ensurePolished()
-                text = self._page_indicator.fontMetrics().elidedText(
-                    text, Qt.TextElideMode.ElideRight, limit)
-            except Exception:  # noqa: BLE001 - 度量失败时退回原文
-                pass
+        # 单行 QLabel 的 sizeHint 过宽会把整个气泡顶出可用区（回退字体更宽的平台上
+        # 实测：页码提示 450px > 列宽 386px，气泡 476px 越出 420px 可用区）。
+        # 用「换行 + 最大宽度」收窄，而不是省略文字——"· 1/11 / 共 N 页 / 点击翻页"
+        # 是信息不是装饰，省略会把页码提示裁掉（test_bubble_maturity 断言它在）。
+        try:
+            self._page_indicator.setWordWrap(True)
+            limit = int(max_width) if max_width else 0
+            if limit > 0:
+                self._page_indicator.setMaximumWidth(limit)
+        except Exception:  # noqa: BLE001 - 布局约束失败时退回原文
+            pass
         self._page_indicator.setText(text)
 
     def _page_indicator_text(self, index: int) -> str:
