@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from realtime_voice_chat.tts_service import GptSovitsServiceManager, _default_popen
+from dsh_pet_voice_chat.tts_service import GptSovitsServiceManager, _default_popen
 
 URL = "http://127.0.0.1:9880"
 

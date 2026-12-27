@@ -1416,7 +1416,7 @@ class OverlayShell(QObject):
         tray = getattr(self, "tray", None)
         if tray is not None:
             try:
-                tray.setToolTip(f"dsh-pet：没有可显示的桌宠（{reason}）")
+                tray.setToolTip(f"实时语音桌宠：没有可显示的桌宠（{reason}）")
             except RuntimeError:
                 pass
 
@@ -4086,7 +4086,7 @@ class OverlayShell(QObject):
             lambda reason: self._toggle_pet_visible()
             if reason == QSystemTrayIcon.ActivationReason.DoubleClick
             else None)
-        tray.setToolTip("dsh-pet (overlay)")
+        tray.setToolTip("实时语音桌宠（叠加模式）")
         # 菜单本体强引用保活（app.py F5 教训：PySide6 wrapper 回收后
         # contextMenu 会命中失效 wrapper）
         self.tray = tray

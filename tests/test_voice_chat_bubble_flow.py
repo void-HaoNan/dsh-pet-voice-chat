@@ -23,11 +23,11 @@ import pytest
 from PySide6.QtCore import QObject, QRect, Signal
 from PySide6.QtWidgets import QApplication
 
-import realtime_voice_chat.service as service_module
+import dsh_pet_voice_chat.service as service_module
 from pet.speech_bubble import PetSpeechBubble
-from realtime_voice_chat.player import StreamPlayer
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.player import StreamPlayer
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 # 8000 的有符号 16bit 样本（0x1F40）：高于 trim 的 -45dBFS 起音门限
 _TONE = b"\x40\x1f" * 1600

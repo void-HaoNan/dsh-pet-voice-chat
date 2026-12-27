@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from realtime_voice_chat import language_options as lo
+from dsh_pet_voice_chat import language_options as lo
 
 pytestmark = pytest.mark.core
 

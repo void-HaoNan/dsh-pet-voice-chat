@@ -62,7 +62,7 @@ from ..persona_phrases import PhrasePicker
 from ..persona_template import CONDITIONAL_PARAMETERS, LEGACY_HIDDEN_PARAMETERS
 from ..speech_bubble_text import truncate_bubble_text
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 _LIVE_AGENT_LINK_MANAGERS: weakref.WeakSet = weakref.WeakSet()
 _LIVE_AGENT_MONITORS: weakref.WeakSet = weakref.WeakSet()
@@ -642,7 +642,7 @@ def _remove_linked_plugin_dir(profile_dir: Path) -> None:
     pnpm 的本地目录依赖在 Windows 上是 junction：``os.rmdir`` 只摘掉重解析点
     本身，不会递归删掉链接目标里的文件；符号链接走 unlink。真实目录不动。
     """
-    link = profile_dir / "node_modules" / "@dsh-pet" / "bridge"
+    link = profile_dir / "node_modules" / "@dsh-pet-voice-chat" / "bridge"
     try:
         if link.is_symlink():
             link.unlink()
@@ -2217,7 +2217,7 @@ class DshMonitor(BaseAgentMonitor):
 
     def __init__(self, agent_key: str, config_dir: Path, parent=None) -> None:
         super().__init__(agent_key, config_dir, parent)
-        # 桥目录与变体无关：config_dir = <base>/dsh-pet-standalone[-variant] → parent = <base>
+        # 桥目录与变体无关：config_dir = <base>/dsh-pet-voice-chat[-variant] → parent = <base>
         # 不变量：插件写 <base>/dsh-pet-bridge/（win32 即 %APPDATA%），
         # 若未来数据目录支持自定义根，两侧必须同步改（当前 Config 结构保证 parent==base）。
         self.events_dir = self.config_dir.parent / "dsh-pet-bridge"
@@ -2843,7 +2843,7 @@ class ClaudeCodeMonitor(BaseAgentMonitor):
 
     HOOK_EVENTS = ("PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop", "SessionStart", "UserPromptSubmit")
     HOOK_MARKER = "claude_event_hook"  # 识别本桌宠注入条目的标记
-    HOOK_FLAG = "x-dsh-pet"            # 结构化字段标识
+    HOOK_FLAG = "x-dsh-pet-voice-chat"            # 结构化字段标识
 
     def start(self) -> None:
         """启动时刷新 hook 脚本（脚本整体归本桌宠所有，升级版本自动覆盖旧版）。"""
@@ -3230,7 +3230,7 @@ def other_instances_use_agent(config, agent_key: str) -> bool:
     try:
         candidates.append(config_dir / "config.json")
         candidates.extend(config_dir.glob("config-*.json"))
-        candidates.extend(config_dir.parent.glob("dsh-pet-standalone*/config*.json"))
+        candidates.extend(config_dir.parent.glob("dsh-pet-voice-chat*/config*.json"))
     except OSError:
         pass
     # 档案名判据的单一来源在 pet_profiles；这里延迟导入——本函数只在卸载清理 /

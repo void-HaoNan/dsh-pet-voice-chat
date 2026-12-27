@@ -21,7 +21,7 @@ from PySide6.QtGui import QImage
 
 from ..memory.sinks import ScreenMemorySink
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 __all__ = ["SELECTION_PROMPT", "ChatVisionChannel", "VisionConversation",
            "image_to_jpeg_bytes", "resolve_chat_context"]

@@ -770,7 +770,7 @@ def test_desktop_notification_touch_restarts_timer_and_updates_message():
 
 
 def test_qwen3_asr_manager_uses_backend_defaults(voice_active, hw_ready, tmp_path, monkeypatch):
-    from realtime_voice_chat import asr_service as svc_mod
+    from dsh_pet_voice_chat import asr_service as svc_mod
 
     captured = {}
 

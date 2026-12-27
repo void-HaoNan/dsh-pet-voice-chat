@@ -34,7 +34,7 @@ from .onboarding_style import (
 )
 from .ui_tokens import MOTION_PAGE_MS, animations_enabled, palette, system_dark
 
-from realtime_voice_chat.language_options import (
+from dsh_pet_voice_chat.language_options import (
     asr_language_hint,
     asr_language_options,
     resolve_language_option,
@@ -222,7 +222,7 @@ def _enable_height_for_width(widget) -> None:
 def _input_devices() -> list[tuple[int, str]]:
     """麦克风设备清单；驱动异常返回空表（只剩「系统默认」）。"""
     try:
-        from realtime_voice_chat.mic import MicSource
+        from dsh_pet_voice_chat.mic import MicSource
 
         return [(int(index), str(name)) for index, name in MicSource.devices()]
     except Exception:  # noqa: BLE001

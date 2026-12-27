@@ -178,10 +178,10 @@ def _run_local_asr_worker() -> int:
             engine = token.split("=", 1)[1].strip().lower()
             break
     if engine == "qwen3":
-        from realtime_voice_chat.qwen3_asr_worker import main as qwen_worker_main
+        from dsh_pet_voice_chat.qwen3_asr_worker import main as qwen_worker_main
 
         return qwen_worker_main(argv)
-    from realtime_voice_chat.asr_worker import main as asr_worker_main
+    from dsh_pet_voice_chat.asr_worker import main as asr_worker_main
 
     return asr_worker_main(argv)
 

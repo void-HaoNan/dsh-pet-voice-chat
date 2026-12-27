@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-log = logging.getLogger("realtime_voice_chat.winmm")
+log = logging.getLogger("dsh_pet_voice_chat.winmm")
 
 # —— winmm 常量 ——
 WAVE_MAPPER = 0xFFFFFFFF

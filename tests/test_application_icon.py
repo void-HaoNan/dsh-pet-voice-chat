@@ -18,7 +18,7 @@
    对象，应用被销毁重建后缓存自动失效（测试会重建 QApplication）。
 
 打包面同样在此钉住：``--icon`` 之外**还必须把这一份真的打进包**（``--add-data``），否则
-冻结版窗口图标静默消失；``packaging/dsh-pet.iss`` 的 ``SetupIconFile`` 与安装目录递归
+冻结版窗口图标静默消失；``packaging/dsh-pet-voice-chat.iss`` 的 ``SetupIconFile`` 与安装目录递归
 拷贝一并断言（安装包不需要额外条目，但要有证据）。多尺寸契约取自图标生成器
 ``scripts/make_icon.py`` 的 ``ICON_SIZES``，不在这里抄第二份字面量。
 """
@@ -45,7 +45,7 @@ SHELLS = {
     "macos": REPO / "scripts" / "build_macos.sh",
     "linux": REPO / "scripts" / "build_linux.sh",
 }
-ISS = REPO / "packaging" / "dsh-pet.iss"
+ISS = REPO / "packaging" / "dsh-pet-voice-chat.iss"
 PACKAGING_DOC = REPO / "docs" / "ONEDIR_PACKAGING.md"
 
 import pet.application_icon as application_icon  # noqa: E402  —— 被测模块（唯一入口）

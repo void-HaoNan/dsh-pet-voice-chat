@@ -23,7 +23,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
-from realtime_voice_chat import gpu_gate
+from dsh_pet_voice_chat import gpu_gate
 
 HF_ENDPOINT_DEFAULT = "https://hf-mirror.com"
 HF_ENDPOINT_FALLBACK = "https://huggingface.co"
@@ -129,7 +129,7 @@ def config_root(config) -> Path:
         root = Path.home() / "Library" / "Application Support"
     else:
         root = Path.home() / ".config"
-    return root / "dsh-pet-standalone"
+    return root / "dsh-pet-voice-chat"
 
 
 def _whisper_model_dir(config) -> Path:
@@ -291,7 +291,7 @@ def component_by_id(component_id: str, config) -> VoiceComponent | None:
 
 def _asr_service_model_installed(config, backend: str) -> bool:
     try:
-        from realtime_voice_chat import asr_service
+        from dsh_pet_voice_chat import asr_service
 
         return bool(asr_service.find_local_asr_model(
             config_dir=str(config_root(config)), backend=backend))
@@ -474,7 +474,7 @@ def _download_file(urls, target: Path, expected_size: int, *, progress=None,
             if expected_size > 0 and existing > expected_size:
                 part.unlink(missing_ok=True)
                 existing = 0
-            headers = {"User-Agent": "dsh-pet-voice-component/1.0"}
+            headers = {"User-Agent": "dsh-pet-voice-chat-component/1.0"}
             if existing > 0:
                 headers["Range"] = f"bytes={existing}-"
             response = _open_url(url, headers=headers)

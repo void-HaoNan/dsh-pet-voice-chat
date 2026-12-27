@@ -593,7 +593,7 @@ class StartupOrchestrator:
         if self._asr_manager is not None and getattr(self, "_asr_manager_key", None) is None:
             return self._asr_manager
         try:
-            from realtime_voice_chat.asr_service import (
+            from dsh_pet_voice_chat.asr_service import (
                 LocalAsrServiceManager,
                 state_file_name_for_backend,
             )
@@ -691,7 +691,7 @@ class StartupOrchestrator:
         if self._tts_manager is not None:
             return self._tts_manager
         try:
-            from realtime_voice_chat.tts_service import GptSovitsServiceManager
+            from dsh_pet_voice_chat.tts_service import GptSovitsServiceManager
 
             service_dir = self._tts_service_dir()
             url = str(

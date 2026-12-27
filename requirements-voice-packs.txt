@@ -4,9 +4,9 @@
 # transformers / qwen_asr，verify_bundle_runtime.py / audit_dist.py 门禁禁止这些
 # 模块进入冻结产物。
 #
-# faster-whisper 本地语音识别（realtime_voice_chat/asr_worker.py）
+# faster-whisper 本地语音识别（dsh_pet_voice_chat/asr_worker.py）
 faster-whisper>=1.1
-# Qwen3-ASR 本地第二识别引擎（realtime_voice_chat/qwen3_asr_worker.py）
+# Qwen3-ASR 本地第二识别引擎（dsh_pet_voice_chat/qwen3_asr_worker.py）
 qwen-asr==0.0.6
 # 本机 GPU 安装命令（CUDA 12.8 轮子，需 NVIDIA 显卡）：
 #   pip install torch==2.6,<2.8 --index-url https://download.pytorch.org/whl/cu128

@@ -545,7 +545,7 @@ def test_saved_legacy_dialect_code_falls_back_to_chinese(make_page):
 
 
 def test_clear_context_button_clears_saved_history_and_is_ui_only(make_page, tmp_path, monkeypatch):
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
     from pet.voice_chat import settings_page
     from PySide6.QtWidgets import QMessageBox
 
@@ -578,7 +578,7 @@ def test_clear_context_writes_cross_process_marker_without_live_shell(
 
     from pet import app as app_mod
     from pet.voice_chat import settings_page
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
 
     history_path = tmp_path / context.CONTEXT_FILE_NAME
     context.write_history(history_path, [{"role": "user", "content": "旧问"}])
@@ -603,7 +603,7 @@ def test_clear_context_clears_live_shell_history(make_page, tmp_path, monkeypatc
 
     from pet import app as app_mod
     from pet.voice_chat import settings_page
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
 
     history_path = tmp_path / context.CONTEXT_FILE_NAME
     context.write_history(history_path, [{"role": "user", "content": "旧问"}])
@@ -692,7 +692,7 @@ def test_apply_split_model_and_behavior_keys(make_page):
 
 def test_voice_scene_prompt_row_removed_and_style_prompt_stays_editable(make_page):
     """场景设定收口到「AI 与对话 → 场景」场景卡：本页不再有场景提示词入口，只留口语风格。"""
-    from realtime_voice_chat.service import VOICE_STYLE_SUFFIX
+    from dsh_pet_voice_chat.service import VOICE_STYLE_SUFFIX
 
     page, cfg = make_page()
     assert "voice_chat_scene_prompt" not in page.rows

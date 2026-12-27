@@ -1,33 +1,33 @@
 ; -*- mode: ini -*-
-; Generic dsh-pet-standalone onedir installer (Inno Setup 6)
+; Generic dsh-pet-voice-chat onedir installer (Inno Setup 6)
 ;
 ; Compile (defaults build the webm-chat variant):
-;   E:\tools\InnoSetup6\ISCC.exe packaging\dsh-pet.iss
+;   E:\tools\InnoSetup6\ISCC.exe packaging\dsh-pet-voice-chat.iss
 ;
 ; Other variants (override defines on the command line):
-;   E:\tools\InnoSetup6\ISCC.exe /DMyAppShortName=dsh-pet-standalone-webm `
-;       /DMyAppExeName=dsh-pet-standalone-webm.exe `
-;       /DMyAppDir=..\dist-onedir\dsh-pet-standalone-webm `
+;   E:\tools\InnoSetup6\ISCC.exe /DMyAppShortName=dsh-pet-voice-chat-webm `
+;       /DMyAppExeName=dsh-pet-voice-chat-webm.exe `
+;       /DMyAppDir=..\dist-onedir\dsh-pet-voice-chat-webm `
 ;       /DMyAppId=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx `
-;       /DMyAppDisplay="dsh-pet-standalone (WebM)" packaging\dsh-pet.iss
+;       /DMyAppDisplay="dsh-pet-voice-chat (WebM)" packaging\dsh-pet-voice-chat.iss
 ;
 ; Output: dist-onedir\<shortname>-setup.exe
 
 #ifndef MyAppShortName
-#define MyAppShortName "dsh-pet-standalone-webm-chat"
+#define MyAppShortName "dsh-pet-voice-chat-webm-chat"
 #endif
 #ifndef MyAppExeName
-#define MyAppExeName "dsh-pet-standalone-webm-chat.exe"
+#define MyAppExeName "dsh-pet-voice-chat-webm-chat.exe"
 #endif
 #ifndef MyAppDir
-#define MyAppDir "..\dist-onedir\dsh-pet-standalone-webm-chat"
+#define MyAppDir "..\dist-onedir\dsh-pet-voice-chat-webm-chat"
 #endif
 #ifndef MyAppId
 ; NOTE: value must include the double-brace escaping required by AppId ({{GUID})
 #define MyAppId "{{3424d6cc-af3c-4383-8797-ab520b923aa6}"
 #endif
 #ifndef MyAppDisplay
-#define MyAppDisplay "dsh-pet-standalone (WebM Chat)"
+#define MyAppDisplay "实时语音桌宠"
 #endif
 #ifndef MyAppVersion
 ; 默认版本与 pet/__init__.py 的 __version__ 一致；CI 构建时通过
@@ -35,7 +35,7 @@
 #define MyAppVersion "0.1.0"
 #endif
 #ifndef MyAppPublisher
-#define MyAppPublisher "realtime-voice-chat contributors"
+#define MyAppPublisher "dsh-pet-voice-chat contributors"
 #endif
 
 [Setup]
@@ -117,7 +117,7 @@ begin
   CleanupExe := ExpandConstant('{app}\{#MyAppExeName}');
   if not FileExists(CleanupExe) then
   begin
-    Log('dsh-pet uninstall cleanup skipped: executable not found: ' + CleanupExe);
+    Log('dsh-pet-voice-chat uninstall cleanup skipped: executable not found: ' + CleanupExe);
     exit;
   end;
   { 工作目录先取系统临时目录：onefile 形态会用 --runtime-tmpdir 在当前目录解包，
@@ -131,23 +131,23 @@ begin
           SW_HIDE, ewWaitUntilTerminated, StopCode) then
   begin
     if StopCode = 0 then
-      Log('dsh-pet stop finished (exit 0)')
+      Log('dsh-pet-voice-chat stop finished (exit 0)')
     else
-      Log('dsh-pet stop returned exit ' + IntToStr(StopCode));
+      Log('dsh-pet-voice-chat stop returned exit ' + IntToStr(StopCode));
   end
   else
-    Log('dsh-pet stop could not start: ' + SysErrorMessage(StopCode));
+    Log('dsh-pet-voice-chat stop could not start: ' + SysErrorMessage(StopCode));
   { 第二步：卸载清理（自启项 / Claude hooks / DSH 桥接插件）。 }
   if Exec(CleanupExe, '--uninstall-cleanup', WorkDir,
           SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   begin
     if ResultCode = 0 then
-      Log('dsh-pet uninstall cleanup finished (exit 0)')
+      Log('dsh-pet-voice-chat uninstall cleanup finished (exit 0)')
     else
     begin
-      Log('dsh-pet uninstall cleanup failed for some steps (exit '
+      Log('dsh-pet-voice-chat uninstall cleanup failed for some steps (exit '
         + IntToStr(ResultCode) + ')');
-      SuppressibleMsgBox('dsh-pet uninstall cleanup did not fully succeed (exit code '
+      SuppressibleMsgBox('dsh-pet-voice-chat uninstall cleanup did not fully succeed (exit code '
         + IntToStr(ResultCode) + '). Autostart, Claude hooks or the DSH bridge plugin'
         + ' may still be present; see uninstall-cleanup.log in the configuration'
         + ' directory for details.', mbError, MB_OK, IDOK);
@@ -155,8 +155,8 @@ begin
   end
   else
   begin
-    Log('dsh-pet uninstall cleanup could not start: ' + SysErrorMessage(ResultCode));
-    SuppressibleMsgBox('Could not run the dsh-pet uninstall cleanup program: '
+    Log('dsh-pet-voice-chat uninstall cleanup could not start: ' + SysErrorMessage(ResultCode));
+    SuppressibleMsgBox('Could not run the dsh-pet-voice-chat uninstall cleanup program: '
       + SysErrorMessage(ResultCode), mbError, MB_OK, IDOK);
   end;
   { 第三步：中文询问是否保留配置、记忆、服务包与模型，按选择保留或删除。 }
@@ -164,19 +164,19 @@ begin
           SW_SHOWNORMAL, ewWaitUntilTerminated, DataCode) then
   begin
     if DataCode = 0 then
-      Log('dsh-pet uninstall data step finished (exit 0)')
+      Log('dsh-pet-voice-chat uninstall data step finished (exit 0)')
     else
     begin
-      Log('dsh-pet uninstall data step failed (exit ' + IntToStr(DataCode) + ')');
-      SuppressibleMsgBox('dsh-pet uninstall data cleanup did not fully succeed (exit code '
-        + IntToStr(DataCode) + '). See dsh-pet-uninstall-data.log in the temporary'
+      Log('dsh-pet-voice-chat uninstall data step failed (exit ' + IntToStr(DataCode) + ')');
+      SuppressibleMsgBox('dsh-pet-voice-chat uninstall data cleanup did not fully succeed (exit code '
+        + IntToStr(DataCode) + '). See dsh-pet-voice-chat-uninstall-data.log in the temporary'
         + ' directory for details.', mbError, MB_OK, IDOK);
     end;
   end
   else
   begin
-    Log('dsh-pet uninstall data step could not start: ' + SysErrorMessage(DataCode));
-    SuppressibleMsgBox('Could not run the dsh-pet uninstall data step: '
+    Log('dsh-pet-voice-chat uninstall data step could not start: ' + SysErrorMessage(DataCode));
+    SuppressibleMsgBox('Could not run the dsh-pet-voice-chat uninstall data step: '
       + SysErrorMessage(DataCode), mbError, MB_OK, IDOK);
   end;
 end;

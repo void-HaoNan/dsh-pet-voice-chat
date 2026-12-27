@@ -28,7 +28,7 @@ from typing import Any
 # 顶层导入会导致 pet_entry_no_chat.py 启动即 ModuleNotFoundError。
 # 需要的地方在 ask_about_screen 内延迟导入。
 
-log = logging.getLogger('dsh-pet-standalone')
+log = logging.getLogger('dsh-pet-voice-chat')
 
 CURSOR_SHOWING = 0x00000001
 CURSOR_SUPPRESSED = 0x00000002

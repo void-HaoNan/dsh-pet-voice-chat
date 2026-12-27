@@ -107,7 +107,7 @@ def scene_card_text(config) -> str:
     data = roleplay_kwargs(config)
     if not data["roleplay_enabled"]:
         return ""
-    from realtime_voice_chat.scene import scene_card_block
+    from dsh_pet_voice_chat.scene import scene_card_block
 
     return scene_card_block(data["roleplay_scene"], data["roleplay_cast"])
 

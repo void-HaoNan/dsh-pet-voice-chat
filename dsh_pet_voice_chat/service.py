@@ -253,7 +253,7 @@ class VoiceChatService:
         self._system_prompt = system_prompt
         self._language = str(language or "zh").strip().lower() or "zh"
         self._clock = clock if callable(clock) else (lambda: datetime.now().astimezone())
-        # 语音场景理解（纯逻辑在 realtime_voice_chat.scene）：
+        # 语音场景理解（纯逻辑在 dsh_pet_voice_chat.scene）：
         # 唤醒词硬门 + 场景启发式 + 场景契约（system 追加）+ 回复控制标签流式解析。
         self._wake_enabled = bool(wake_word_enabled)
         self._wake_names = tuple(

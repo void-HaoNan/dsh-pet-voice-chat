@@ -12,8 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from realtime_voice_chat import asr_service as svc
-from realtime_voice_chat.asr_service import (
+from dsh_pet_voice_chat import asr_service as svc
+from dsh_pet_voice_chat.asr_service import (
     DEFAULT_URL,
     QWEN3_DEFAULT_URL,
     QWEN3_STATE_FILE_NAME,
@@ -181,7 +181,7 @@ def test_find_local_asr_model_aivideostudio_snapshot_layout(tmp_path, monkeypatc
 def test_find_local_asr_model_direct_snapshot_and_app_models(tmp_path, monkeypatch):
     monkeypatch.delenv("LOCAL_ASR_MODEL_DIR", raising=False)
     local = tmp_path / "LocalAppData"
-    direct = local / "dsh-pet-standalone" / "models" / "snapshots" / "s1"
+    direct = local / "dsh-pet-voice-chat" / "models" / "snapshots" / "s1"
     direct.mkdir(parents=True)
     (direct / "model.bin").write_bytes(b"model")
     monkeypatch.setenv("LOCALAPPDATA", str(local))

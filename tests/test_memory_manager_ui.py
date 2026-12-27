@@ -207,7 +207,7 @@ def test_export_writes_complete_json_and_uses_injected_dialog(tmp_path):
 
             payload = json.loads(out.read_text(encoding="utf-8"))
             assert payload["version"] == 1
-            assert payload["format"] == "dsh-pet-memory"
+            assert payload["format"] == "dsh-pet-voice-chat-memory"
             assert payload["character_id"] == "c1"
             assert payload["exported_at"]
             assert payload["count"] == 4

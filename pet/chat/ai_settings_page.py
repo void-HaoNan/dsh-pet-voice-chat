@@ -2489,7 +2489,7 @@ class ChatMemoryDialog(QDialog):
             status_counts[status] = status_counts.get(status, 0) + 1
         return {
             "version": 1,
-            "format": "dsh-pet-memory",
+            "format": "dsh-pet-voice-chat-memory",
             "character_id": character_id,
             "exported_at": exported_at,
             "count": len(entries),

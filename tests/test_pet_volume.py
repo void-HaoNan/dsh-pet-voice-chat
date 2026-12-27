@@ -109,7 +109,7 @@ def test_stream_player_scales_pcm_not_device_volume():
     """PCM 级缩放：write 乘系数；不碰设备级（系统音量不受影响）。"""
     import array
 
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     api = FakeWinmmApi()
     player = StreamPlayer(api=api)
@@ -141,7 +141,7 @@ def test_stream_player_scales_pcm_not_device_volume():
 
 
 def test_stream_player_clamps_percent_and_defaults_to_full():
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     api = FakeWinmmApi()
     player = StreamPlayer(api=api)
@@ -155,7 +155,7 @@ def test_stream_player_clamps_percent_and_defaults_to_full():
 
 
 def test_stream_player_without_handle_never_raises():
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     api = FakeWinmmApi()
     player = StreamPlayer(api=api)
@@ -174,7 +174,7 @@ def test_stream_player_aligns_odd_chunks_before_scaling():
     """
     import array
 
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     pcm = array.array("h", [400 * i - 8000 for i in range(40)]).tobytes()
     chunks, pos = [], 0
@@ -208,7 +208,7 @@ def test_stream_player_reset_drops_carried_half_sample():
     """reset 截断后下一段是新流：残留的半个样本必须丢弃，不能污染新流首样本。"""
     import array
 
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     pcm = array.array("h", [1000, 2000, 3000, 4000]).tobytes()
     api = FakeWinmmApi()
@@ -227,7 +227,7 @@ def test_stream_player_aligns_stereo_frames_when_scaling():
     """立体声帧长 4 字节：奇数分块同样要按帧对齐（不能只按 2 字节对齐）。"""
     import array
 
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     pcm = array.array("h", [1000, -1000, 2000, -2000, 3000, -3000]).tobytes()
     api = FakeWinmmApi()
@@ -250,7 +250,7 @@ def test_stream_player_begin_stream_isolates_sentences():
     """
     import array
 
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     sentence1 = array.array("h", [3000, -3000, 4000, -4000, 5000]).tobytes() + b"\x2a"
     sentence2 = array.array("h", [2000, -2000, 6000, -6000]).tobytes()
@@ -274,7 +274,7 @@ def test_pcm_gain_stage_alignment_volume_change_and_bit_depth():
     """PcmGainStage 纯逻辑：carry 始终小于一帧；中途改音量不错位；非 16-bit 透传。"""
     import array
 
-    from realtime_voice_chat.player import PcmGainStage
+    from dsh_pet_voice_chat.player import PcmGainStage
 
     stage = PcmGainStage(channels=1, bits=16, volume=100)
     assert stage.block_align == 2
@@ -327,7 +327,7 @@ class FakePlayer:
 
 
 def _service(player):
-    from realtime_voice_chat.service import VoiceChatService
+    from dsh_pet_voice_chat.service import VoiceChatService
 
     class _Signal:
         def connect(self, *_args, **_kwargs):

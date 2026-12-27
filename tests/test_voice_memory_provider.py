@@ -8,7 +8,7 @@
 3. ``pet.memory.voice_adapter.VoiceMemoryAdapter``：通道归一、异常兜底、线程安全、
    只写用户文本不写助手回复；
 4. ``pet/voice_factory`` 按配置开关可选注入适配器（默认开启、构建失败不阻断）；
-5. 核心包 import 隔离：``realtime_voice_chat.service`` 不得拉起 ``pet`` / PySide6。
+5. 核心包 import 隔离：``dsh_pet_voice_chat.service`` 不得拉起 ``pet`` / PySide6。
 """
 from __future__ import annotations
 
@@ -25,9 +25,9 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from realtime_voice_chat.arbiter import MIC
-from realtime_voice_chat.service import DEFAULT_SYSTEM_PROMPT, VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.arbiter import MIC
+from dsh_pet_voice_chat.service import DEFAULT_SYSTEM_PROMPT, VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -125,7 +125,7 @@ class FakeMemoryProvider:
 
 
 def test_recall_injected_only_at_latest_user_tail(qapp):
-    from realtime_voice_chat.service import HistoryEntry
+    from dsh_pet_voice_chat.service import HistoryEntry
 
     memory_text = "<memory_context>\n【相关记忆】用户喜欢乌龙茶\n</memory_context>"
     provider = FakeMemoryProvider(recall_result=memory_text)
@@ -246,7 +246,7 @@ def test_remember_only_for_spoken_mic_turn(qapp):
 
 
 def test_external_turn_skips_memory_recall_and_remember(qapp):
-    from realtime_voice_chat.arbiter import TurnProposal
+    from dsh_pet_voice_chat.arbiter import TurnProposal
 
     provider = FakeMemoryProvider(recall_result="")
     svc, chat, _, _ = make_service(memory_provider=provider)
@@ -522,7 +522,7 @@ def test_factory_memory_adapter_failure_is_isolated(
 def test_core_service_import_does_not_load_pet_or_qt():
     code = (
         "import sys\n"
-        "import realtime_voice_chat.service\n"
+        "import dsh_pet_voice_chat.service\n"
         "bad = [m for m in sys.modules if "
         "m == 'pet' or m.startswith('pet.') or "
         "m == 'PySide6' or m.startswith('PySide6.')]\n"

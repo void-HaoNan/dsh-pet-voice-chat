@@ -3,8 +3,8 @@
 
 用法（仓库根目录）::
 
-    python scripts/audit_dist.py --app-dir dist-onedir/dsh-pet-standalone-webm-chat
-    python scripts/audit_dist.py --exe dist-onedir/dsh-pet-standalone-webm-chat/dsh-pet-standalone-webm-chat.exe
+    python scripts/audit_dist.py --app-dir dist-onedir/dsh-pet-voice-chat-webm-chat
+    python scripts/audit_dist.py --exe dist-onedir/dsh-pet-voice-chat-webm-chat/dsh-pet-voice-chat-webm-chat.exe
     python scripts/audit_dist.py --environment
 
 审核只读取本地文件，不运行 PyInstaller / Inno Setup、不启动应用、不联网。
@@ -17,7 +17,7 @@
   ctranslate2 / qwen_asr 等语音 ML；桥接插件不得带 node_modules）；
 - 模型资源完整性（记忆模型 manifest 大小 + SHA256；OCR 模型存在且非空）；
 - 注入依赖（keyring / aiohttp / certifi 及平台专用依赖）；
-- 版本一致性（pet/__init__.py 与 packaging/dsh-pet.iss 默认版本）；
+- 版本一致性（pet/__init__.py 与 packaging/dsh-pet-voice-chat.iss 默认版本）；
 - 许可文件（LICENSE / THIRD_PARTY_NOTICES.md / PRIVACY.md / TRADEMARK.md /
   THIRD_PARTY_BUNDLE.md）。
 
@@ -112,7 +112,7 @@ def _read_version(root: Path) -> tuple[str | None, str | None]:
     except OSError:
         pass
     try:
-        text = (root / "packaging" / "dsh-pet.iss").read_text(encoding="utf-8")
+        text = (root / "packaging" / "dsh-pet-voice-chat.iss").read_text(encoding="utf-8")
         match = re.search(r'#define\s+MyAppVersion\s+"([^"]+)"', text)
         if match:
             iss_version = match.group(1)
@@ -168,7 +168,7 @@ def _collect_present_modules(exe: Path, app_root: Path, module_names=None):
 
 def _audit_version(checks, repo: Path):
     pet_version, iss_version = _read_version(repo)
-    path = repo / "packaging" / "dsh-pet.iss"
+    path = repo / "packaging" / "dsh-pet-voice-chat.iss"
     if not pet_version or not iss_version:
         _check(checks, "version.consistency", "version", path, "fail",
                f"读不到版本号（pet={pet_version!r}, iss={iss_version!r}）")

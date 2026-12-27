@@ -7,7 +7,7 @@ PyInstaller 打包入口。
 
 构建命令（项目根目录）：
     python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx ^
-        --name dsh-pet-standalone-webm ^
+        --name dsh-pet-voice-chat-webm ^
         --collect-all imageio_ffmpeg ^
         --add-data "assets/characters;assets/characters" ^
         packaging/pet_entry.py
@@ -53,10 +53,10 @@ def _app_dir_name() -> str:
 
         name = str(VARIANT).strip()
         if name:
-            return f"dsh-pet-standalone-{name}"
+            return f"dsh-pet-voice-chat-{name}"
     except Exception:
         pass
-    return "dsh-pet-standalone"
+    return "dsh-pet-voice-chat"
 
 
 def _config_base(env=None) -> Path:
@@ -242,7 +242,7 @@ def _write_stop_log(lines, log_dir=None) -> None:
     try:
         directory.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        with (directory / "dsh-pet-stop.log").open("a", encoding="utf-8") as handle:
+        with (directory / "dsh-pet-voice-chat-stop.log").open("a", encoding="utf-8") as handle:
             for line in lines:
                 handle.write(f"[{stamp}] {line}\n")
     except OSError:
@@ -281,21 +281,35 @@ def _run_stop(argv=None, *, env=None, timeout=None, target_exe=None, config_dir=
     return 1 if result["failed"] else 0
 
 
+_APP_NAME = "dsh-pet-voice-chat"
+# 旧名：仅用于升级/卸载时找到旧数据目录（含迁移失败退回复制的场景），不再新建。
+_LEGACY_APP_DIR_NAMES = ("dsh-pet-standalone",)
+
+
+def _legacy_dir_names(name: str) -> list[str]:
+    suffix = name[len(_APP_NAME):] if name.startswith(_APP_NAME + "-") else ""
+    return [legacy + suffix for legacy in _LEGACY_APP_DIR_NAMES]
+
+
 def _uninstall_data_targets(env=None, base=None) -> list[Path]:
     environ = os.environ if env is None else env
     root = Path(base) if base is not None else _config_base(environ)
     name = _app_dir_name()
     targets = [root / name]
-    if name != "dsh-pet-standalone":
-        legacy = root / "dsh-pet-standalone"
-        if legacy.is_dir():
+    candidates = [*_legacy_dir_names(name)]
+    if name != _APP_NAME:
+        candidates.extend([_APP_NAME, *_LEGACY_APP_DIR_NAMES])
+    for dir_name in candidates:
+        legacy = root / dir_name
+        if legacy.is_dir() and legacy not in targets:
             targets.append(legacy)
     if sys.platform == "win32":
         local = environ.get("LOCALAPPDATA") or ""
         if local:
-            shared = Path(local) / "dsh-pet-standalone"
-            if shared.is_dir():
-                targets.append(shared)
+            for dir_name in (_APP_NAME, *_LEGACY_APP_DIR_NAMES):
+                shared = Path(local) / dir_name
+                if shared.is_dir() and shared not in targets:
+                    targets.append(shared)
     return targets
 
 
@@ -313,10 +327,15 @@ def _is_link_like(path: Path) -> bool:
 def _remove_data_dir(path: Path) -> str:
     if not path.exists() and not path.is_symlink():
         return "missing"
-    if not path.name.startswith("dsh-pet-standalone"):
+    if not path.name.startswith((_APP_NAME, *_LEGACY_APP_DIR_NAMES)):
         return "skipped-unsafe-name"
     if _is_link_like(path):
-        return "skipped-link"
+        # 旧名目录联接：只摘链接本身，绝不递归进目标目录
+        try:
+            os.rmdir(path) if path.is_dir() else os.unlink(path)
+        except OSError as exc:
+            return f"failed: {type(exc).__name__}: {exc}"
+        return "deleted-link"
     try:
         shutil.rmtree(path)
     except OSError as exc:
@@ -329,7 +348,7 @@ def _write_uninstall_data_log(lines, log_dir=None) -> None:
     try:
         directory.mkdir(parents=True, exist_ok=True)
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        with (directory / "dsh-pet-uninstall-data.log").open("a", encoding="utf-8") as handle:
+        with (directory / "dsh-pet-voice-chat-uninstall-data.log").open("a", encoding="utf-8") as handle:
             for line in lines:
                 handle.write(f"[{stamp}] {line}\n")
     except OSError:

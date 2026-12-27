@@ -531,13 +531,13 @@ def test_app_main_validates_slot_arg():
     from pet import app as app_mod
 
     # 负数
-    assert app_mod.main(["dsh-pet", "--slot", "-1"]) == 1
+    assert app_mod.main(["dsh-pet-voice-chat", "--slot", "-1"]) == 1
     # 超大值：上界已按规范 §一 扩到含 128（129 个身份），129 才是非法值
-    assert app_mod.main(["dsh-pet", "--slot", "129"]) == 1
+    assert app_mod.main(["dsh-pet-voice-chat", "--slot", "129"]) == 1
     # 非法字符串
-    assert app_mod.main(["dsh-pet", "--slot", "abc"]) == 1
+    assert app_mod.main(["dsh-pet-voice-chat", "--slot", "abc"]) == 1
     # 缺少值
-    assert app_mod.main(["dsh-pet", "--slot"]) == 1
+    assert app_mod.main(["dsh-pet-voice-chat", "--slot"]) == 1
 
 
 

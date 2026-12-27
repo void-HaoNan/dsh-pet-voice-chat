@@ -145,9 +145,9 @@ def test_topology_config_path_reuses_app_config_location(monkeypatch):
     from pathlib import Path
 
     monkeypatch.setattr(cmd, "_default_base", lambda: Path("/tmp/base"))
-    monkeypatch.setattr(cmd, "APP_DIR_NAME", "dsh-pet-test")
+    monkeypatch.setattr(cmd, "APP_DIR_NAME", "dsh-pet-voice-chat-test")
     assert cmd.topology_config_path() == Path(
-        "/tmp/base") / "dsh-pet-test" / "config.json"
+        "/tmp/base") / "dsh-pet-voice-chat-test" / "config.json"
 
 
 # ---------------------------------------------------------------- 父进程运行中拓扑（R01）

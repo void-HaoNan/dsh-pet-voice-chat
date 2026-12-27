@@ -10,7 +10,7 @@
 - 不 import PySide6 / pet.*：Qt 事件泵、ChatService 信号接线、密钥存储、
   宿主配置读取与构建都通过注入（协议）由适配器提供：
   * ``scheduler``：``start(interval_ms, callback) / stop()``，默认
-    :class:`realtime_voice_chat.scheduler.ThreadScheduler`（stdlib 线程，headless 可用）；
+    :class:`dsh_pet_voice_chat.scheduler.ThreadScheduler`（stdlib 线程，headless 可用）；
     桌宠适配器注入 QTimer 实现，保证回调落主线程；
   * ``connect_chat(chat, on_delta, on_finished, on_error)``：接线 ChatService 信号；
     默认按鸭子类型 ``signal.connect(slot)``，Qt 适配器注入 QueuedConnection 接线；

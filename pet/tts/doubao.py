@@ -124,7 +124,7 @@ class DoubaoTtsProvider(TtsProvider):
 
 def _fetch(api_key: str, text: str, speaker: str) -> bytes:
     body = {
-        "user": {"uid": "dsh-pet"},
+        "user": {"uid": "dsh-pet-voice-chat"},
         "req_params": {
             "text": text,
             "speaker": speaker,
@@ -193,7 +193,7 @@ def _write_with_pitch(audio: bytes, pitch_pct: int, out_path: Path) -> None:
         out_path.write_bytes(audio)          # 没有 ffmpeg 就退回原音，不静默失败
         return
     factor = 1.0 + pitch_pct / 100.0
-    source = Path(tempfile.mkdtemp(prefix="dsh-pet-doubao-")) / "raw.mp3"
+    source = Path(tempfile.mkdtemp(prefix="dsh-pet-voice-chat-doubao-")) / "raw.mp3"
     source.write_bytes(audio)
     filter_chain = (
         f"asetrate={SAMPLE_RATE}*{factor:.4f},aresample={SAMPLE_RATE},atempo={1 / factor:.6f}"

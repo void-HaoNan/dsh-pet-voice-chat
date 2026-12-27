@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """本地 GPT-SoVITS（api_v2）provider —— 与语音对话共用配置与本地服务。
 
-接口与 ``realtime_voice_chat/tts.py::GptSovitsLocalTts`` 同源：
+接口与 ``dsh_pet_voice_chat/tts.py::GptSovitsLocalTts`` 同源：
 ```
 POST {url}/tts
 body: {"text":…, "text_lang":"zh", "ref_audio_path":…, "prompt_text":…,
@@ -25,7 +25,7 @@ import urllib.request
 import wave
 from pathlib import Path
 
-from realtime_voice_chat.language_options import GPT_SOVITS_LANGUAGE_OPTIONS
+from dsh_pet_voice_chat.language_options import GPT_SOVITS_LANGUAGE_OPTIONS
 
 from .base import TtsField, TtsProvider, TtsUnavailable, register
 

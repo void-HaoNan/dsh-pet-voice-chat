@@ -26,6 +26,45 @@ import sys
 import pytest
 
 
+@pytest.fixture(scope="session")
+def _isolated_tmp_root():
+    """会话级临时根目录：每次测试会话独立、不依赖 pytest 的 basetemp 清理。
+
+    pytest 9 默认在 basetemp 下为每个用例建 ``<name>current`` 符号链接，会话结束
+    还会清理旧 basetemp；在启用了「安全删除（进回收站）」的沙箱/托管环境里，
+    这些删除动作会把每个用例目录/链接逐个丢进回收站，跑一次全量测试就刷出
+    几百个测试文件夹。这里改为直接 mkdtemp 一个独立根目录并让 tmp_path 在其下
+    建唯一子目录，不建符号链接、不在会话内删除，避免污染回收站。
+    """
+    import os
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    root = Path(tempfile.mkdtemp(prefix="dsh-pytest-"))
+    yield root
+    # 仅在普通本地环境收尾清理；沙箱安全删除环境下删除会被转进回收站，交给系统临时目录清理。
+    if os.environ.get("CODEBUDDY_SAFE_DELETE_SANDBOX") != "1":
+        shutil.rmtree(root, ignore_errors=True)
+
+
+@pytest.fixture
+def tmp_path(request, _isolated_tmp_root):
+    """覆盖内置 tmp_path：直接建唯一目录，不创建 current 符号链接。"""
+    import re
+
+    name = re.sub(r"[\W]", "_", request.node.name)[:30]
+    number = 0
+    while True:
+        path = _isolated_tmp_root / f"{name}{number}"
+        try:
+            path.mkdir(mode=0o700)
+        except FileExistsError:
+            number += 1
+        else:
+            return path
+
+
 # 开发机 Qt 环境污染消毒（issue #323）：QT_PLUGIN_PATH 指向的旧版 Qt 插件会让
 # pytest 每个进程首扫插件打一条"Windows fatal exception"噪声——在 import 任何
 # 被测代码之前清掉（conftest 的 pytest 加载时机早于测试模块）。

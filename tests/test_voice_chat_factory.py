@@ -5,8 +5,8 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
 from pet import voice_factory as factory
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import DoubaoCloudTts, GptSovitsLocalTts
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import DoubaoCloudTts, GptSovitsLocalTts
 
 
 @pytest.fixture(scope="module")
@@ -286,7 +286,7 @@ def test_zero_device_ids_are_preserved(qapp, keys, monkeypatch):
 
 class FakeTts:
     def open_stream(self, text, plan=None):
-        from realtime_voice_chat.tts import StreamFormat, TtsStream
+        from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
         return TtsStream(StreamFormat(32000), [b"\x00\x01" * 1600])
 
 
@@ -421,7 +421,7 @@ def test_custom_persona_flows_to_voice_with_style(qapp, keys, fake_player):
 
 
 def test_generic_persona_uses_default_pack(qapp, keys, fake_player):
-    from realtime_voice_chat.service import DEFAULT_SYSTEM_PROMPT, GENERIC_DEFAULT_PERSONA
+    from dsh_pet_voice_chat.service import DEFAULT_SYSTEM_PROMPT, GENERIC_DEFAULT_PERSONA
     for persona in ("", GENERIC_DEFAULT_PERSONA):
         svc = factory.build_voice_chat_service(StubConfig({"chat": {"default_system_prompt": persona}}))
         assert svc._system_prompt == DEFAULT_SYSTEM_PROMPT
@@ -458,8 +458,8 @@ def test_factory_applies_pet_volume_including_zero(qapp, keys, monkeypatch):
 
 def test_factory_builds_single_chat_arbiter_and_history_path(
         qapp, keys, fake_player, tmp_path):
-    from realtime_voice_chat.arbiter import TurnArbiter
-    from realtime_voice_chat.context import CONTEXT_FILE_NAME
+    from dsh_pet_voice_chat.arbiter import TurnArbiter
+    from dsh_pet_voice_chat.context import CONTEXT_FILE_NAME
 
     cfg = StubConfig()
     cfg.dir = tmp_path

@@ -15,8 +15,8 @@ SCRIPTS = (
     REPO / "scripts" / "build_macos.sh",
 )
 EXPECTED_BUNDLED = {
-    "realtime_voice_chat.gpu_gate",
-    "realtime_voice_chat.asr_filter",
+    "dsh_pet_voice_chat.gpu_gate",
+    "dsh_pet_voice_chat.asr_filter",
     "pet.onboarding_wizard",
     "pet.voice_components",
     "pet.voice_fallback",

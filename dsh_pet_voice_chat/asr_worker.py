@@ -2,7 +2,7 @@
 """本地语音转写（faster-whisper）HTTP 工作进程。
 
 ``python -m pet --local-asr-service``（冻结包是 ``<exe> --local-asr-service``）。
-由 ``realtime_voice_chat.asr_service.LocalAsrServiceManager`` 拉起并托管，也可以
+由 ``dsh_pet_voice_chat.asr_service.LocalAsrServiceManager`` 拉起并托管，也可以
 单独运行做排查。
 
 顶层只 import 标准库；``faster_whisper`` / ``numpy`` 一律惰性到使用点。绝不
@@ -513,7 +513,7 @@ class LocalAsrHttpServer(ThreadingHTTPServer):
 
 class AsrRequestHandler(BaseHTTPRequestHandler):
     timeout = REQUEST_TIMEOUT_S
-    server_version = "dsh-pet-local-asr/1.0"
+    server_version = "dsh-pet-voice-chat-local-asr/1.0"
 
     def log_message(self, fmt, *args):
         log = getattr(self.server, "log", None)

@@ -6,7 +6,7 @@ import struct
 
 import pytest
 
-from realtime_voice_chat.asr_filter import (
+from dsh_pet_voice_chat.asr_filter import (
     FILLER_MAX_AUDIO_MS,
     is_low_information_transcript,
     peak_frame_rms,

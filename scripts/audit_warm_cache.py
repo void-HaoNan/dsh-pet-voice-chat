@@ -238,7 +238,7 @@ def audit_character(char_id: str, tmp_dir: Path) -> dict:
 
 def main() -> int:
     _ = QApplication.instance() or QApplication([])
-    tmp_dir = Path(tempfile.mkdtemp(prefix="dsh-pet-audit-"))
+    tmp_dir = Path(tempfile.mkdtemp(prefix="dsh-pet-voice-chat-audit-"))
     results = []
     chars = sorted(p.name for p in (Path("assets") / "characters").iterdir() if p.is_dir())
     for char_id in chars:

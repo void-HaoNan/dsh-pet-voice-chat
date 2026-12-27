@@ -11,7 +11,7 @@ import logging
 import threading
 from typing import Callable, Protocol, runtime_checkable
 
-logger = logging.getLogger("realtime_voice_chat.scheduler")
+logger = logging.getLogger("dsh_pet_voice_chat.scheduler")
 
 
 @runtime_checkable

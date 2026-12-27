@@ -19,7 +19,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # 探针模块在 import 期就会落 OUT_DIR（.scratch/mem-probe/adhoc）：测试不许写仓库
 os.environ["PET_MEM_TRACE_DIR"] = str(
-    Path(tempfile.gettempdir()) / "dsh-pet-mem-probe-test")
+    Path(tempfile.gettempdir()) / "dsh-pet-voice-chat-mem-probe-test")
 
 from PySide6.QtWidgets import QApplication  # noqa: E402
 

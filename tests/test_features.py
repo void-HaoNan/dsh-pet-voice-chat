@@ -410,7 +410,7 @@ def test_no_chat_entry_sanitizes_qt_plugin_path_before_startup(monkeypatch, tmp_
     monkeypatch.setattr(pet, "uninstall_cleanup", uninstall, raising=False)
     monkeypatch.setenv("QT_PLUGIN_PATH", str(tmp_path / "plugins"))
     monkeypatch.setenv("QT_QPA_PLATFORM_PLUGIN_PATH", str(tmp_path / "platforms"))
-    monkeypatch.setattr(sys, "argv", ["dsh-pet-standalone", "--uninstall-cleanup"])
+    monkeypatch.setattr(sys, "argv", ["dsh-pet-voice-chat", "--uninstall-cleanup"])
 
     with pytest.raises(SystemExit) as excinfo:
         runpy.run_path(

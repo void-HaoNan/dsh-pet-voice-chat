@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from realtime_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.service import VoiceChatService
 
 
 class _Signal:
@@ -90,7 +90,7 @@ def test_stop_default_path_keeps_existing_timeouts():
 
 @pytest.mark.core
 def test_stop_releases_active_external_turn_and_pending():
-    from realtime_voice_chat.arbiter import TurnProposal
+    from dsh_pet_voice_chat.arbiter import TurnProposal
 
     svc, _writer = _make_service()
     svc._arbiter.submit_external(TurnProposal(source="plugin", text="正在跑"))

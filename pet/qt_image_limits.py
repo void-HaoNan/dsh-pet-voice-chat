@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 __all__ = ["DEFAULT_ALLOCATION_LIMIT_MB", "apply_image_allocation_limit"]
 

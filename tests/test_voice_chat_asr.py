@@ -11,7 +11,7 @@ import struct
 
 import pytest
 
-from realtime_voice_chat.asr import (
+from dsh_pet_voice_chat.asr import (
     COMPRESSION_GZIP,
     COMPRESSION_NONE,
     FLAG_LAST_PACKET,

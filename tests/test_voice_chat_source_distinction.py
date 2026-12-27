@@ -23,10 +23,10 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-import realtime_voice_chat.service as service_module
-from realtime_voice_chat.arbiter import MIC, TurnArbiter, TurnProposal
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+import dsh_pet_voice_chat.service as service_module
+from dsh_pet_voice_chat.arbiter import MIC, TurnArbiter, TurnProposal
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 @pytest.fixture(scope="module")

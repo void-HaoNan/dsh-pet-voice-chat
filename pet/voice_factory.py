@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """桌宠适配器：从 config 组装核心 VoiceChatService（AppShell 懒构建入口，蓝图 §3.9/§8）。
 
-核心编排在 ``realtime_voice_chat``（只依赖 stdlib + aiohttp）；本模块是宿主胶水：
+核心编排在 ``dsh_pet_voice_chat``（只依赖 stdlib + aiohttp）；本模块是宿主胶水：
 - 读 pet.config 与 pet.tts_secrets（密钥注入核心）；
 - 构造 pet.chat 的两个 ChatService 实例，并注入 Qt QueuedConnection 信号接线；
 - 注入 QTimer 调度器（泵回调落 GUI 主线程，气泡上屏安全）；
@@ -19,23 +19,23 @@ import threading
 
 from pet import tts_secrets
 
-from realtime_voice_chat.arbiter import TurnArbiter
-from realtime_voice_chat.context import context_file_path
-from realtime_voice_chat.hwprobe import empty_result, probe_gpu
-from realtime_voice_chat.language_options import (
+from dsh_pet_voice_chat.arbiter import TurnArbiter
+from dsh_pet_voice_chat.context import context_file_path
+from dsh_pet_voice_chat.hwprobe import empty_result, probe_gpu
+from dsh_pet_voice_chat.language_options import (
     asr_language_options,
     canonical_tts_language,
     resolve_language_option,
     tts_language_options,
 )
-from realtime_voice_chat.player import StreamPlayer
-from realtime_voice_chat.service import (
+from dsh_pet_voice_chat.player import StreamPlayer
+from dsh_pet_voice_chat.service import (
     DEFAULT_SYSTEM_PROMPT,
     GENERIC_DEFAULT_PERSONA,
     VOICE_STYLE_SUFFIX,
     VoiceChatService,
 )
-from realtime_voice_chat.tts import DoubaoCloudTts, GptSovitsLocalTts
+from dsh_pet_voice_chat.tts import DoubaoCloudTts, GptSovitsLocalTts
 
 #: 云 TTS 默认音色（阶段 3 用户开通的 3.0 音色）
 _DEFAULT_CLOUD_VOICE = "multi_female_sajiaoxuemei_v3_uranus_bigtts"
@@ -300,7 +300,7 @@ def configured_gpu_gate(config, *, memory_probe=None, explicit_asr: bool = True,
     本地后端给出警告，不会静默切换。``memory_probe`` 可注入（默认
     ``hwprobe.probe_gpu_memory``，带 8s 缓存）；探测失败按无空闲显存保守降级。
     """
-    from realtime_voice_chat.gpu_gate import evaluate_gpu_gate
+    from dsh_pet_voice_chat.gpu_gate import evaluate_gpu_gate
 
     try:
         gpu_name = str(config.get("voice_chat_hw_gpu_name", "") or "").strip()
@@ -312,7 +312,7 @@ def configured_gpu_gate(config, *, memory_probe=None, explicit_asr: bool = True,
         gpu_info = {"gpu_name": gpu_name, "vram_mb": vram_raw}
         probe = memory_probe
         if probe is None:
-            from realtime_voice_chat.hwprobe import probe_gpu_memory
+            from dsh_pet_voice_chat.hwprobe import probe_gpu_memory
 
             probe = probe_gpu_memory
         try:

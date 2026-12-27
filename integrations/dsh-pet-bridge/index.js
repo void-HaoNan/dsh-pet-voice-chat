@@ -1,4 +1,4 @@
-// dsh-pet 桌宠桥接插件（纯本地写盘，不主动联网、不订阅 mux、不读写控制队列）
+// dsh-pet-voice-chat 桌宠桥接插件（纯本地写盘，不主动联网、不订阅 mux、不读写控制队列）
 // 订阅 DSH 的 agent 生命周期事件，追加写入共享桥目录的 dsh-{pid}.jsonl
 //（多实例分区；消费端 glob dsh*.jsonl，兼容旧单文件 dsh.jsonl），
 // 桌宠侧的 DshMonitor 通过 byte-offset tail 读取（不回放历史）。

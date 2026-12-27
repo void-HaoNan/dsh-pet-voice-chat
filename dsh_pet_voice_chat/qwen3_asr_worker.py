@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """本地语音转写（Qwen3-ASR）HTTP 工作进程——第二个本地识别引擎。
 
-与 ``realtime_voice_chat.asr_worker``（faster-whisper）对外暴露完全相同的 HTTP 协议，
+与 ``dsh_pet_voice_chat.asr_worker``（faster-whisper）对外暴露完全相同的 HTTP 协议，
 因此客户端 ``LocalWhisperAsr`` 与服务管理器 ``LocalAsrServiceManager`` 共用同一套
 探活/转写/状态语义：
 

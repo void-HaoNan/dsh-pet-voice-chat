@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from realtime_voice_chat.arbiter import (
+from dsh_pet_voice_chat.arbiter import (
     EXTERNAL,
     EXTERNAL_UNTRUSTED_RULE,
     MIC,

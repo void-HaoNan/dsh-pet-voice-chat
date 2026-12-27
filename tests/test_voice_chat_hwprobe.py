@@ -12,8 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from realtime_voice_chat import hwprobe
-from realtime_voice_chat.hwprobe import (
+from dsh_pet_voice_chat import hwprobe
+from dsh_pet_voice_chat.hwprobe import (
     GPU_MEMORY_CACHE_TTL,
     NVIDIA_MEMORY_QUERY,
     NVIDIA_QUERY,

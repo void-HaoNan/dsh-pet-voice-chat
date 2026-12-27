@@ -1186,7 +1186,7 @@ def test_default_plugins_dir_env_override_and_env_public_key(tmp_path, monkeypat
     monkeypatch.delenv("DSH_PET_PLUGINS_DIR", raising=False)
     default_dir = host_mod.default_plugins_dir()
     assert default_dir.name == "plugins"
-    assert default_dir.parent.name == "dsh-pet-standalone"
+    assert default_dir.parent.name == "dsh-pet-voice-chat"
 
     monkeypatch.setenv("DSH_PET_PLUGIN_PUBLIC_KEY", "ab" * 32)
     host = _new_host(tmp_path)

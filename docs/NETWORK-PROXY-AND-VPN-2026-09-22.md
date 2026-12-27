@@ -14,8 +14,8 @@
 |---|---|---|---|---|
 | **AI 对话**（文字聊天窗 / 快速对话 / 语音对话 LLM） | `pet/chat/providers.py`（语音侧 `pet/voice_factory.py::resolve_llm_provider` 复用同一 provider） | 用户配置的 OpenAI 兼容 `base_url`（默认 DeepSeek 等） | 检测到该协议配置了代理且不命中 `proxy_bypass` 时跳过 keep-alive 连接池、改走 urllib 系统代理（`_proxy_applies_to` / `_pool_eligible`）；无代理时走有界连接池直连。首 token 输出前对 429/502/503/504/网络错误最多退避重试 2 次，重试间隔可被「停止」取消 | 海外端点通常需代理、国内端点直连更快；用分流模式按域名指定 |
 | **联网搜索与网页抓取**（开启联网后） | `pet/chat/web_search.py`（复用 `providers._urlopen`） | 百度 `www.baidu.com`、DuckDuckGo `html.duckduckgo.com`、博查 / Tavily API，以及被读取网页的 URL | 与对话同套代理判定，跟随系统代理与绕过名单；DuckDuckGo 国内通常需要代理，百度国内一般直连可用。重定向只放行同协议、同主机、同端口（`_SameOriginRedirectHandler`） | 国内优先用百度或博查减少代理依赖；海外搜索配合分流；联网规划器单次 12s、总预算 25s |
-| **TTS 语音合成**（语音报时 / 语音对话 / 试听） | `pet/tts/doubao.py`、`pet/tts/gpt_sovits.py`、`realtime_voice_chat/tts.py` | 豆包云端点（按网络分流）；本地 GPT-SoVITS `http://127.0.0.1:9880`（或手填地址） | 本地回环地址若被代理吃掉会连不上；豆包云按端点决定直连/代理 | 代理绕过名单必须含 `localhost;127.*`；GPT-SoVITS 权重切换接口 `/set_gpt_weights` 同为本地回环请求 |
-| **本地 ASR 服务**（faster-whisper / Qwen3） | `realtime_voice_chat/asr.py` / `asr_service.py` | `http://127.0.0.1:8001` / `8002`（或自定义本机端口） | 本机回环 HTTP 请求，需绕过代理 | 保留 `localhost;127.*` 绕过 |
+| **TTS 语音合成**（语音报时 / 语音对话 / 试听） | `pet/tts/doubao.py`、`pet/tts/gpt_sovits.py`、`dsh_pet_voice_chat/tts.py` | 豆包云端点（按网络分流）；本地 GPT-SoVITS `http://127.0.0.1:9880`（或手填地址） | 本地回环地址若被代理吃掉会连不上；豆包云按端点决定直连/代理 | 代理绕过名单必须含 `localhost;127.*`；GPT-SoVITS 权重切换接口 `/set_gpt_weights` 同为本地回环请求 |
+| **本地 ASR 服务**（faster-whisper / Qwen3） | `dsh_pet_voice_chat/asr.py` / `asr_service.py` | `http://127.0.0.1:8001` / `8002`（或自定义本机端口） | 本机回环 HTTP 请求，需绕过代理 | 保留 `localhost;127.*` 绕过 |
 | **应用更新检查与下载 / 插件更新下载** | `pet/updater.py` | GitHub Releases API、`cdn/fastly/gcore.jsdelivr.net`、可信清单中的镜像 | 各端点按自身直连/代理可达性决定；部分网络 jsdelivr 直连会被重置（历史实测 `WinError 10054`）而走代理成功 | 更新失败先检查镜像可达性或把对应 CDN 加进代理规则；不使用歌词那套直连回退逻辑 |
 | **语音组件 / 模型下载**（faster-whisper、Qwen3、GPT-SoVITS 整合包） | `pet/voice_components.py` | 首选 `hf-mirror.com`，失败回退 `huggingface.co` | 按系统代理规则访问下载源；下载只在用户确认后进行 | hf-mirror 国内直连通常可用；HF 官方源视网络加代理规则；也可手动下载后填本地目录 |
 | **主动识屏 / 视觉问答** | `pet/vision.py` | 用户自配视觉模型端点 | 按端点决定直连/代理；慢代理下容易拖到超时（下限 60s） | 海外视觉端点走规则代理，避免全局慢代理 |
@@ -57,7 +57,7 @@ PY
 | 聊天窗 / 快速对话气泡 | 直接显示 HTTP 状态对应中文原因（401/403 密钥无效、429 频率或额度、5xx 服务暂不可用）及脱敏后的详情，不会显示完整 API Key |
 | 联网搜索报错 | `网络连接失败：…`（超时/代理不可达）、`目标地址要求重定向到其他主机或降级协议，已拒绝跟随`（跨域或降级重定向被守卫拒绝）、`搜索服务地址必须使用 HTTPS（已拒绝明文发送 API Key）` |
 | 应用/插件更新 | 日志前缀 `自动更新：` 或设置「更新」页的结果条，含具体失败原因与镜像地址 |
-| 本地日志文件 | `%APPDATA%\dsh-pet-standalone\pet-<pid>.log`（含 `app.py` 的异常栈与语音服务 `[voice]` 前缀日志；只在本机，不会自动上传） |
+| 本地日志文件 | `%APPDATA%\dsh-pet-voice-chat\pet-<pid>.log`（含 `app.py` 的异常栈与语音服务 `[voice]` 前缀日志；只在本机，不会自动上传） |
 
 ## 三、推荐配置（按推荐度）
 

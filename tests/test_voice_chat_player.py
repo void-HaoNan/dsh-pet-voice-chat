@@ -5,7 +5,7 @@ import struct
 
 import pytest
 
-from realtime_voice_chat.player import PlayerError, StreamPlayer, trim_leading_silence
+from dsh_pet_voice_chat.player import PlayerError, StreamPlayer, trim_leading_silence
 
 
 def _pcm(samples):
@@ -132,7 +132,7 @@ def test_write_reset_serialized_no_winmm_deadlock():
     """回归：waveOutWrite（播放线程）与 waveOutReset（停服/打断）必须串行，
     并发会触发 winmm 内部死锁（关闭语音服务卡死的根因）。"""
     import threading
-    from realtime_voice_chat.player import StreamPlayer
+    from dsh_pet_voice_chat.player import StreamPlayer
 
     class ConcurrentApi:
         def __init__(self):

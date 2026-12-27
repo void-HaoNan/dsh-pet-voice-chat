@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 构建 dsh-pet-standalone Linux onedir（本地与 CI 共用的唯一构建入口）。
+# 构建 dsh-pet-voice-chat Linux onedir（本地与 CI 共用的唯一构建入口）。
 #
 # CI（.github/workflows/build-linux.yml）与本脚本必须保持一致——构建逻辑
 # 只有这一份，CI 通过调用本脚本复用，不在 workflow 内联 PyInstaller 命令，
@@ -38,7 +38,7 @@ fi
 mkdir -p "$DIST_DIR" "$WORK_DIR"
 
 # 按当前 PySide6 Qt 精确版本构建 Fcitx 插件，避免系统 Qt6 插件的私有 ABI 不匹配。
-FCITX5_PLUGIN_DIR="$(mktemp -d /tmp/dsh-pet-fcitx-package.XXXXXX)"
+FCITX5_PLUGIN_DIR="$(mktemp -d /tmp/dsh-pet-voice-chat-fcitx-package.XXXXXX)"
 trap 'rm -rf "$FCITX5_PLUGIN_DIR"' EXIT
 FCITX5_PLUGIN="$FCITX5_PLUGIN_DIR/libfcitx5platforminputcontextplugin.so"
 "$ROOT/scripts/build_pyside6_fcitx_plugin.sh" "$PYTHON_BIN" "$FCITX5_PLUGIN"
@@ -113,7 +113,7 @@ for variant in "${variant_list[@]}"; do
         gif)        entry="packaging/pet_entry_no_chat.py";    assets="assets/characters_gif";   excludes="pet.chat" ;;
         *) echo "未知变体: $variant" >&2; exit 1 ;;
     esac
-    name="dsh-pet-standalone-$variant"
+    name="dsh-pet-voice-chat-$variant"
     printf "VARIANT = '%s'\n" "$variant" > packaging/build_variant.py
 
     # 运行期图标（窗口/标题栏）也要进包：Linux 上 PyInstaller 忽略 --icon，图标只能
@@ -155,10 +155,10 @@ for variant in "${variant_list[@]}"; do
         --exclude-module accelerate
         --exclude-module safetensors
         --exclude-module bitsandbytes
-        --hidden-import realtime_voice_chat.asr_worker
-        --hidden-import realtime_voice_chat.qwen3_asr_worker
-        --hidden-import realtime_voice_chat.gpu_gate
-        --hidden-import realtime_voice_chat.asr_filter
+        --hidden-import dsh_pet_voice_chat.asr_worker
+        --hidden-import dsh_pet_voice_chat.qwen3_asr_worker
+        --hidden-import dsh_pet_voice_chat.gpu_gate
+        --hidden-import dsh_pet_voice_chat.asr_filter
         --hidden-import pet.onboarding_wizard
         --hidden-import pet.voice_components \
         --hidden-import pet.voice_fallback

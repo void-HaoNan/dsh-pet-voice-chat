@@ -14,8 +14,8 @@ from PySide6.QtWidgets import QApplication
 
 from pet.plugin_api import InputEvent, TurnProposal
 from pet.plugin_host import PluginHost, compute_plugin_sha256
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 @pytest.fixture(scope="module")

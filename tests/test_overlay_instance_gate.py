@@ -311,7 +311,7 @@ def test_main_refuses_second_overlay_instance_before_slot(tmp_path, monkeypatch,
     assert holder.acquire() is True
     try:
         with caplog.at_level(logging.WARNING):
-            code = app_mod.main(["dsh-pet"])
+            code = app_mod.main(["dsh-pet-voice-chat"])
         assert code == gate_mod.DUPLICATE_EXIT_CODE == 0
     finally:
         holder.release()
@@ -356,7 +356,7 @@ def test_main_legacy_topology_also_takes_gate_and_does_not_take_slot_lock(
 
     monkeypatch.setattr(app_mod, "AppShell", _StubShell)
 
-    assert app_mod.main(["dsh-pet", "--slot", "3"]) == 0
+    assert app_mod.main(["dsh-pet-voice-chat", "--slot", "3"]) == 0
     config_dir = tmp_path / APP_DIR_NAME
     assert started and started[0]["slot_id"] == 3          # 身份照旧按 --slot 选
     # G1 身份口径：``--slot N`` 只作为**实例身份**显式传给 AppShell；进程级
@@ -389,7 +389,7 @@ def test_main_legacy_topology_refuses_second_instance(tmp_path, monkeypatch, cap
     monkeypatch.setattr(app_mod, "AppShell", _ForbiddenShell)
     try:
         with caplog.at_level(logging.WARNING):
-            code = app_mod.main(["dsh-pet"])
+            code = app_mod.main(["dsh-pet-voice-chat"])
     finally:
         holder.release()
 
@@ -425,7 +425,7 @@ def test_main_releases_gate_when_startup_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr(app_mod, "AppShell", _BoomShell)
 
-    assert app_mod.main(["dsh-pet"]) == 1
+    assert app_mod.main(["dsh-pet-voice-chat"]) == 1
     assert gate.held is False
     assert gate.path.exists() is False
 

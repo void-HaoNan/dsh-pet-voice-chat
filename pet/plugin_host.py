@@ -6,9 +6,9 @@
 
 目录约定：
 
-- 插件目录：``%LOCALAPPDATA%\\dsh-pet-standalone\\plugins\\<id>\\<version>\\``，
+- 插件目录：``%LOCALAPPDATA%\\dsh-pet-voice-chat\\plugins\\<id>\\<version>\\``，
   开发可用环境变量 ``DSH_PET_PLUGINS_DIR`` 覆盖；
-- 启用状态：``plugins.json``（默认 ``%LOCALAPPDATA%\\dsh-pet-standalone\\plugins.json``，
+- 启用状态：``plugins.json``（默认 ``%LOCALAPPDATA%\\dsh-pet-voice-chat\\plugins.json``，
   可用 ``state_path`` 覆盖）；只存启用标记、已启用功能与插件配置，不写主程序
   ``config.json``，密钥走插件 keyring 命名空间；
 - 完整性：插件包目录内除根 ``manifest.json`` 外的文件（忽略 ``__pycache__``/``.pyc``）
@@ -83,7 +83,7 @@ __all__ = [
 
 log = logging.getLogger(__name__)
 
-PLUGINS_APP_DIR = "dsh-pet-standalone"
+PLUGINS_APP_DIR = "dsh-pet-voice-chat"
 ENV_PLUGINS_DIR = "DSH_PET_PLUGINS_DIR"
 ENV_PLUGIN_PUBLIC_KEY = "DSH_PET_PLUGIN_PUBLIC_KEY"
 STATE_SCHEMA_VERSION = 1
@@ -459,7 +459,7 @@ class _HostScheduler:
 
 
 def _default_scheduler():
-    from realtime_voice_chat.scheduler import ThreadScheduler  # noqa: PLC0415
+    from dsh_pet_voice_chat.scheduler import ThreadScheduler  # noqa: PLC0415
 
     return ThreadScheduler()
 

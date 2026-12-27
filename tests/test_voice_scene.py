@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from realtime_voice_chat.scene import (
+from dsh_pet_voice_chat.scene import (
     ACTION_DROP,
     ACTION_REPLY,
     MODE_REPLY,

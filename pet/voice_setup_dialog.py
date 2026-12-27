@@ -136,7 +136,7 @@ def _recheck_cb(recheck):
 
 def _default_asr_manager(config):
     try:
-        from realtime_voice_chat.asr_service import (
+        from dsh_pet_voice_chat.asr_service import (
             LocalAsrServiceManager,
             normalize_local_asr_backend,
             state_file_name_for_backend,
@@ -185,7 +185,7 @@ def _tts_service_dir(config) -> str:
 
 def _default_tts_manager(config):
     try:
-        from realtime_voice_chat.tts_service import GptSovitsServiceManager
+        from dsh_pet_voice_chat.tts_service import GptSovitsServiceManager
 
         base_dir = getattr(config, "dir", None)
         status_path = (

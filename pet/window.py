@@ -3,7 +3,7 @@
 桌宠主窗口 —— 透明无边框置顶窗口 + 动画链状态机 + 移动驱动 + 交互。
 
 
-状态机（对应原插件 dsh-pet lib/client.js 的链式模型，行为 1:1 移植）：
+状态机（对应上游原插件 dsh-pet lib/client.js 的链式模型，行为 1:1 移植）：
   - 每个动画一次性播放，播完按概率选下一个：30% 待机 / 10% 转向 / 40% 动作 / 20% 移动；
   - 转向（东张西望）播完翻转朝向；facing=right 时水平镜像；
   - 点击回应 / 拖拽动画播完先回待机缓冲，待机播完再进随机链；
@@ -136,7 +136,7 @@ def _resolve_self_talk_image_dir(raw: str) -> str:
 
 
 # 直播捕获兼容模式下窗口标题（普通顶层窗口需要可见标题，供直播姬/OBS 选择）
-STREAM_CAPTURE_TITLE = 'dsh-pet 桌宠'
+STREAM_CAPTURE_TITLE = '实时语音桌宠'
 
 IDLE = "IDLE"
 DRAGGING = "DRAGGING"

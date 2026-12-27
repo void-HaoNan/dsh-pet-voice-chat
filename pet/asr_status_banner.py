@@ -2,7 +2,7 @@
 """「语音对话」域 · 语音识别小节顶部的本地识别服务状态条。
 
 设置页是只读观察者：本地识别服务由主进程按 ``voice_chat_asr_*`` 配置起停，这里通过
-``realtime_voice_chat.asr_service.LocalAsrServiceManager``（惰性导入，模块缺席时降级为
+``dsh_pet_voice_chat.asr_service.LocalAsrServiceManager``（惰性导入，模块缺席时降级为
 「检测失败」）读取状态，并把每种状态翻译成一句明确的中文 + 下一步该做什么。
 
 刷新纪律与 TTS 状态条一致：只在控件真正可见时每 2 秒刷新；探测在 worker 线程里跑，
@@ -26,7 +26,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from .settings_widgets import lock_label_height
 
-logger = logging.getLogger("dsh-pet-standalone")
+logger = logging.getLogger("dsh-pet-voice-chat")
 
 #: 与主进程状态文件同名（``pet/startup_orchestrator.py`` 的 ``_asr_manager_for`` 同口径）。
 STATUS_FILE_NAME = "voice-asr-service.json"
@@ -181,7 +181,7 @@ def open_model_download(parent=None, backend="whisper") -> bool:
 
 def create_manager(kwargs: dict):
     """惰性构造 ``LocalAsrServiceManager``（模块缺失/参数不兼容由 worker 兜底成检测失败）。"""
-    from realtime_voice_chat.asr_service import LocalAsrServiceManager
+    from dsh_pet_voice_chat.asr_service import LocalAsrServiceManager
 
     params = dict(kwargs)
     params.setdefault("model", "")

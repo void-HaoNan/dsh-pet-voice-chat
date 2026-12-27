@@ -1,6 +1,6 @@
-﻿# 隐私政策与数据处理说明（realtime-voice-chat / dsh-pet）
+﻿# 隐私政策与数据处理说明（实时语音桌宠 / dsh-pet-voice-chat）
 
-**适用产品**：实时语音聊天桌宠（realtime-voice-chat 核心引擎 + dsh-pet 桌面适配器）及随安装包分发的公开核心组件
+**适用产品**：实时语音桌宠（dsh-pet-voice-chat：核心引擎 `dsh_pet_voice_chat` + 桌宠桌面适配器 `pet`）及随安装包分发的公开核心组件
 **更新日期**：2026-12-24
 
 > 一句话摘要：**默认零遥测**，日志只保存在本机、仅由用户主动导出；只有你主动配置并启用云端 Provider、豆包语音、更新检查或下载语音组件时，必要的请求数据才会直接发往对应服务商，不经过开发者中转。
@@ -60,10 +60,10 @@
 
 | 平台 | 位置 | 内容 |
 |---|---|---|
-| Windows | `%APPDATA%\dsh-pet-standalone[-变体]` | `config.json`、会话/记忆数据库、日志、状态文件、下载的模型与语音服务包（`models/`、`packs/`、`cache/`） |
-| Windows | `%LOCALAPPDATA%\dsh-pet-standalone` | 服务包/插件/受控 CLI 等共享数据目录（存在时） |
-| macOS | `~/Library/Application Support/dsh-pet-standalone[-变体]` | 同上 |
-| Linux | `~/.config/dsh-pet-standalone[-变体]` | 同上 |
+| Windows | `%APPDATA%\dsh-pet-voice-chat[-变体]` | `config.json`、会话/记忆数据库、日志、状态文件、下载的模型与语音服务包（`models/`、`packs/`、`cache/`） |
+| Windows | `%LOCALAPPDATA%\dsh-pet-voice-chat` | 服务包/插件/受控 CLI 等共享数据目录（存在时） |
+| macOS | `~/Library/Application Support/dsh-pet-voice-chat[-变体]` | 同上 |
+| Linux | `~/.config/dsh-pet-voice-chat[-变体]` | 同上 |
 | 各平台 | 系统钥匙串（Windows Credential Manager / macOS Keychain / Linux Secret Service） | 豆包、LLM 等 API Key 与插件凭据 |
 
 - 模型权重与语音组件体积较大，只在用户确认后下载到上述数据目录或用户指定的服务目录；

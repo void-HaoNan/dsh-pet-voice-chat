@@ -29,7 +29,7 @@ _DISK_CACHE_LIMIT = 256
 # 原尺寸（640×390+ RGBA ≈1MB/张）整帧缓存 106 段动画就是 100MB+ 常驻
 # （实机：右键逛动画菜单 90→231MB 且不回落）。视觉无损，内存两个量级。
 _THUMBNAIL_MAX_SIDE = 128
-_DISK_CACHE_DIR = Path(tempfile.gettempdir()) / "dsh-pet-thumbs"
+_DISK_CACHE_DIR = Path(tempfile.gettempdir()) / "dsh-pet-voice-chat-thumbs"
 _DECODE_SEMAPHORE = threading.BoundedSemaphore(2)
 _INFLIGHT_WAIT_TIMEOUT = 30.0
 _cache_lock = threading.Lock()

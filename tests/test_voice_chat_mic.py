@@ -8,7 +8,7 @@ import ctypes
 
 import pytest
 
-from realtime_voice_chat.mic import (
+from dsh_pet_voice_chat.mic import (
     FRAME_BYTES,
     FRAME_MS,
     MicSource,

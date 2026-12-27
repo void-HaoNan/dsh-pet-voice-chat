@@ -14,7 +14,7 @@ import pytest
 
 from pet import updater
 
-APP_ASSET_NAME = "dsh-pet-standalone-webm-chat-setup.exe"
+APP_ASSET_NAME = "dsh-pet-voice-chat-webm-chat-setup.exe"
 
 
 # ------------------------------------------------------------------ 测试替身与工具

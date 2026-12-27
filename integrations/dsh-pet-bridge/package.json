@@ -7,7 +7,7 @@
   "exports": {
     ".": "./index.js"
   },
-  "description": "dsh-pet 桌宠桥接：把 DSH agent 状态事件写入本地 jsonl，并提供可选的 watchdog 控制（仅本地文件，无任何网络请求）",
+  "description": "dsh-pet-voice-chat 桌宠桥接：把 DSH agent 状态事件写入本地 jsonl，并提供可选的 watchdog 控制（仅本地文件，无任何网络请求）",
   "license": "MIT",
   "files": [
     "index.js",

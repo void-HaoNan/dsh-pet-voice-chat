@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 _SYNC_TIMEOUT = 5.0
 _SYNCED: set[tuple[str, str, str]] = set()

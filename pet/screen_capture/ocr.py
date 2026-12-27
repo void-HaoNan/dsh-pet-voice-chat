@@ -69,7 +69,7 @@ from .ocr_worker import (
     STDERR_PREFIX,
 )
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 __all__ = [
     "BUNDLE_MODULES",

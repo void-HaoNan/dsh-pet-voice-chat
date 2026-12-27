@@ -1,9 +1,9 @@
-# Engineering guide — realtime-voice-chat
+# Engineering guide — dsh-pet-voice-chat
 
 ## Project shape
 
 **The product is a real-time voice chat engine; the desktop pet is the default output
-adapter.** The engine lives in `realtime_voice_chat/`; the PySide6 desktop pet plus its
+adapter.** The engine lives in `dsh_pet_voice_chat/`; the PySide6 desktop pet plus its
 voice wiring lives in `pet/`.
 
 ```mermaid
@@ -42,18 +42,18 @@ classDiagram
     PetApp *-- PetWindow
 ```
 
-### Core package red line (`realtime_voice_chat/`)
+### Core package red line (`dsh_pet_voice_chat/`)
 
 - **Dependencies: Python standard library + `aiohttp` only** (aiohttp imported lazily inside
   ASR / TTS session threads). No `PySide6`, no `import pet.*`, no Qt event loop.
 - Everything host-specific is injected by the caller:
   - `scheduler=` — `start(interval_ms, callback) / stop()`; default
-    `realtime_voice_chat.scheduler.ThreadScheduler` (stdlib daemon thread, headless-safe);
+    `dsh_pet_voice_chat.scheduler.ThreadScheduler` (stdlib daemon thread, headless-safe);
     the pet adapter injects a QTimer implementation (`pet/voice_factory.py:QtScheduler`) so
     callbacks run on the GUI thread.
   - `connect_chat=` — wires chat `delta/finished/error` signals; default duck-typed
     `signal.connect(slot)`; the Qt adapter injects `QueuedConnection` wiring.
-  - `secrets` (`realtime_voice_chat.secrets` protocol) — the pet adapter passes
+  - `secrets` (`dsh_pet_voice_chat.secrets` protocol) — the pet adapter passes
     `pet.tts_secrets` (keyring).
 - Keep top-level imports light: heavy dependencies load at use points. Pure logic
   (endpoint, barge-in, arbiter/relevance, speech splitting, context window, language
@@ -63,7 +63,7 @@ classDiagram
   barge_in`; orchestration `service / context / arbiter / hwprobe / gpu_gate /
   trace / scene`; local engines `asr_worker / qwen3_asr_worker / asr_service / asr_filter`;
   utilities `scheduler / speech_text / secrets / language_options`.
-- Voice scene understanding (`realtime_voice_chat/scene.py`, pure stdlib): wake-word hard
+- Voice scene understanding (`dsh_pet_voice_chat/scene.py`, pure stdlib): wake-word hard
   gate (only drops when wake is enabled and the name was not called) + local scene hints
   (direct / other_agent / ambient / unclear, hints only — never hard-drops otherwise) +
   minimal scene contract prompt (judge whether the utterance is addressed to the pet;
@@ -234,9 +234,13 @@ classDiagram
   domain (precedent: 「语音对话」, `pet/settings_voice_chat_domain.py`). Inactive domain
   shows exactly one `<module>_activate` row editing the pending feature set — never a
   second `feature_activation` writer.
-- **Data directory compatibility**: `APP_DIR_NAME` in `pet/config.py` stays
-  `dsh-pet-standalone` (variant suffix in packaged builds) so existing users keep their
-  `config.json`, sessions, memory DB, voice caches and autostart entry. Do not rename it.
+- **Data directory compatibility**: `APP_DIR_NAME` in `pet/config.py` is
+  `dsh-pet-voice-chat` (variant suffix in packaged builds). Legacy `dsh-pet-standalone*`
+  dirs (APPDATA + LOCALAPPDATA) are migrated once at startup by
+  `migrate_legacy_appdata_dirs()` / `migrate_legacy_local_dirs()` (whole-dir rename, then
+  a junction at the old path for plugins that hardcode it); the keyring service namespace
+  intentionally stays `dsh-pet-standalone` so stored API keys keep working. Do not rename
+  again — it would orphan users' config, memory DB, models, plugins and credentials.
 - **No dual-track compatibility**: when a feature is replaced, delete the old implementation,
   old UI entry and its tests instead of keeping a compatibility branch. Config loading still
   normalizes / ignores retired config keys so existing `config.json` files never crash.
@@ -267,7 +271,7 @@ classDiagram
    `config.json`, never in logs; keys are redacted from surfaced provider errors and are
    never forwarded across cross-origin or protocol-downgrade redirects.
 9. **Languages**: the product supports only Chinese / English / Japanese (Doubao cloud ASR
-   supports Chinese / English). Options come from `realtime_voice_chat/language_options.py`.
+   supports Chinese / English). Options come from `dsh_pet_voice_chat/language_options.py`.
 
 ## Design & documentation
 
@@ -329,7 +333,7 @@ classDiagram
 
 ## 测试分层（快门禁）
 
-- **核心层** `pytest -m core`：纯逻辑无 Qt（realtime_voice_chat 的端点/仲裁/TTS 协议/
+- **核心层** `pytest -m core`：纯逻辑无 Qt（dsh_pet_voice_chat 的端点/仲裁/TTS 协议/
   播放器/语言选项/显存门等）。日常开发改核心先跑这个。
 - **全量** `pytest -q`：含桌宠 Qt 层，发版前跑。
 - 循环 GC 已在 conftest 永久关闭（缓解 Qt 析构竞态堆腐蚀）；xdist 实测更慢+时序假红，不采用。

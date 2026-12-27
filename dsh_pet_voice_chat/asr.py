@@ -280,7 +280,7 @@ class DoubaoCloudAsr:
     # ---- 协议钩子 ----
     def _request(self) -> dict:
         return {
-            "user": {"uid": "realtime-voice-chat"},
+            "user": {"uid": "dsh-pet-voice-chat"},
             "audio": {"format": "pcm", "rate": SAMPLE_RATE, "bits": 16, "channel": 1},
             "request": {
                 "model_name": "bigmodel",

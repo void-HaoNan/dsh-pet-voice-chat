@@ -1,4 +1,4 @@
-"""Hermes-to-dsh-pet Agent Link bridge.
+"""Hermes-to-dsh-pet-voice-chat Agent Link bridge.
 
 Writes activity states and identity-only human-approval events to one JSONL
 file. Prompts, messages, tool arguments/results, paths, and credentials are not
@@ -31,8 +31,8 @@ def _events_path() -> Path:
         return Path(override).expanduser()
     appdata = os.environ.get("APPDATA", "").strip()
     if appdata:
-        return Path(appdata) / "dsh-pet-standalone-webm-chat" / "agent-events" / "hermes.jsonl"
-    return Path.home() / ".config" / "dsh-pet-standalone-webm-chat" / "agent-events" / "hermes.jsonl"
+        return Path(appdata) / "dsh-pet-voice-chat-webm-chat" / "agent-events" / "hermes.jsonl"
+    return Path.home() / ".config" / "dsh-pet-voice-chat-webm-chat" / "agent-events" / "hermes.jsonl"
 
 
 def _aggregate_state() -> str:

@@ -10,7 +10,7 @@ tmp_appdata/
 tests/_tmp_*/
 
 # 素材：只提交 assets/characters（角色动画，含 videos/*.webm 入库，随包分发），其他 assets 内容不入库
-# 大文件策略（新仓 realtime-voice-chat 保留）：assets/characters/*/videos 的 webm 入库（旧仓已入库）；
+# 大文件策略（新仓 dsh-pet-voice-chat 保留）：assets/characters/*/videos 的 webm 入库（旧仓已入库）；
 # resources/rapidocr_models/ 的 31MB ONNX 模型保留入库供截图提取文字（vision）使用。
 assets/*
 !assets/characters/

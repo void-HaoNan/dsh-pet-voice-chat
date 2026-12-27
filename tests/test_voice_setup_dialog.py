@@ -397,7 +397,7 @@ def test_default_asr_manager_passes_qwen3_backend(monkeypatch, tmp_path):
             return {"state": "stopped"}
 
     monkeypatch.setattr(
-        "realtime_voice_chat.asr_service.LocalAsrServiceManager", FakeServiceManager)
+        "dsh_pet_voice_chat.asr_service.LocalAsrServiceManager", FakeServiceManager)
     cfg = _base_config(voice_chat_asr_backend="qwen3")
     cfg.dir = tmp_path
     manager = vsd._default_asr_manager(cfg)

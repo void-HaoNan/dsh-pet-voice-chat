@@ -153,7 +153,7 @@ def test_installed_components_show_installed_in_voice_chat_page(tmp_path, monkey
     cfg.set("voice_chat_tts_service_dir", str(gpt_dir))
     assert cfg.save() is True
 
-    import realtime_voice_chat.asr_service as asr_service
+    import dsh_pet_voice_chat.asr_service as asr_service
 
     monkeypatch.setattr(
         asr_service, "find_local_asr_model",

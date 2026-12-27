@@ -129,7 +129,7 @@ def _wait_until(predicate, timeout=5.0):
 
 def test_first_build_starts_background_probe_and_caches_four_keys(qapp, keys, monkeypatch):
     from pet import voice_factory as factory
-    from realtime_voice_chat.tts import DoubaoCloudTts
+    from dsh_pet_voice_chat.tts import DoubaoCloudTts
 
     called = threading.Event()
 
@@ -184,7 +184,7 @@ def test_probe_cache_is_written_only_once(qapp, monkeypatch):
 
 def test_recommended_with_ref_audio_switches_default_backend_to_local(qapp, keys):
     from pet import voice_factory as factory
-    from realtime_voice_chat.tts import GptSovitsLocalTts, DoubaoCloudTts
+    from dsh_pet_voice_chat.tts import GptSovitsLocalTts, DoubaoCloudTts
 
     cfg = FakeConfig({
         **CACHED_LOCAL,
@@ -201,7 +201,7 @@ def test_recommended_with_ref_audio_switches_default_backend_to_local(qapp, keys
 
 def test_recommended_without_ref_audio_stays_cloud_and_logs(qapp, keys):
     from pet import voice_factory as factory
-    from realtime_voice_chat.tts import DoubaoCloudTts
+    from dsh_pet_voice_chat.tts import DoubaoCloudTts
 
     logs = []
     cfg = FakeConfig({
@@ -216,7 +216,7 @@ def test_recommended_without_ref_audio_stays_cloud_and_logs(qapp, keys):
 
 def test_probe_failure_keeps_default_cloud_backend(qapp, keys, monkeypatch):
     from pet import voice_factory as factory
-    from realtime_voice_chat.tts import DoubaoCloudTts
+    from dsh_pet_voice_chat.tts import DoubaoCloudTts
 
     def failing_probe():
         raise RuntimeError("nvidia-smi 挂了")
@@ -232,8 +232,8 @@ def test_probe_failure_keeps_default_cloud_backend(qapp, keys, monkeypatch):
 
 def test_empty_probe_result_caches_negative_and_stays_cloud(qapp, keys, monkeypatch):
     from pet import voice_factory as factory
-    from realtime_voice_chat.hwprobe import empty_result
-    from realtime_voice_chat.tts import DoubaoCloudTts
+    from dsh_pet_voice_chat.hwprobe import empty_result
+    from dsh_pet_voice_chat.tts import DoubaoCloudTts
 
     monkeypatch.setattr(factory, "probe_gpu", lambda: empty_result())
     cfg = FakeConfig({})
@@ -370,7 +370,7 @@ def test_weight_path_hints_explain_model_selection(page_factory):
 
 def test_cloud_tts_consumes_configured_language(qapp, keys, monkeypatch):
     from pet import voice_factory as factory
-    from realtime_voice_chat import tts as tts_mod
+    from dsh_pet_voice_chat import tts as tts_mod
 
     captured = {}
 

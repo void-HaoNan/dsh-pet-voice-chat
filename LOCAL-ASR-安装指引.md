@@ -24,14 +24,14 @@
     1. 设置页「模型目录」手填路径；
     2. 环境变量 `LOCAL_ASR_MODEL_DIR`；
     3. `<配置目录>/models/faster-whisper`、`<配置目录>/models/faster_whisper`、`<配置目录>/models`、`<配置目录>`；
-    4. `%LOCALAPPDATA%\dsh-pet-standalone\models`；
+    4. `%LOCALAPPDATA%\dsh-pet-voice-chat\models`；
     5. `%LOCALAPPDATA%\AIVideoStudio\cache\models`（复用「视频信息提取台」已下载的 faster-whisper 模型）；
     6. 设置的「本地服务目录」及其 `models` 子目录。
   - Qwen3-ASR：
     1. 设置页「模型目录」手填路径（可直接填模型目录、其上一级目录，或 HuggingFace `snapshots/<rev>` 的上级目录）；
     2. 环境变量 `LOCAL_QWEN3_ASR_MODEL_DIR`；
     3. `<配置目录>/models/qwen3-asr`、`<配置目录>/models/qwen3_asr`、`<配置目录>/models`；
-    4. `%LOCALAPPDATA%\dsh-pet-standalone\models`；
+    4. `%LOCALAPPDATA%\dsh-pet-voice-chat\models`；
     5. 设置的「本地服务目录」及其 `models` 子目录。
 - faster-whisper 模型目录里需要存在 `model.bin`（HuggingFace 缓存布局 `models--*/snapshots/*/model.bin` 也会被识别；识别模型至少需要权重文件和一个 `config.json`）。
 - Qwen3 模型目录里需要 `config.json`（`"model_type": "qwen3_asr"` 或架构含 qwen3asr）与权重文件（如 `model.safetensors`）。
@@ -39,10 +39,10 @@
 ## 手动下载模型
 
 - faster-whisper：`https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo`
-  下载后把包含 `model.bin` 的目录（或其上一级 snapshots 目录）填到设置页「模型目录」，或放到 `%LOCALAPPDATA%\dsh-pet-standalone\models` 下。
+  下载后把包含 `model.bin` 的目录（或其上一级 snapshots 目录）填到设置页「模型目录」，或放到 `%LOCALAPPDATA%\dsh-pet-voice-chat\models` 下。
 - Qwen3-ASR：`https://huggingface.co/Qwen/Qwen3-ASR-0.6B`（约 1.9 GB）
-  下载后填到设置页「模型目录」，或放到 `%LOCALAPPDATA%\dsh-pet-standalone\models`（可放目录或联接到这里，如
-  `mklink /J "%LOCALAPPDATA%\dsh-pet-standalone\models\qwen3-asr-0.6b" <模型目录>`）。
+  下载后填到设置页「模型目录」，或放到 `%LOCALAPPDATA%\dsh-pet-voice-chat\models`（可放目录或联接到这里，如
+  `mklink /J "%LOCALAPPDATA%\dsh-pet-voice-chat\models\qwen3-asr-0.6b" <模型目录>`）。
 
 ## 常见状态
 

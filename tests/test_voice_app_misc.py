@@ -221,7 +221,7 @@ def test_context_clear_marker_consumed_and_clears_live_history(tmp_path):
 
 
 def test_context_file_removal_also_clears_live_history(tmp_path):
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
 
     shell = _bare_shell_with_voice(tmp_path)
     path = shell.config.dir / context.CONTEXT_FILE_NAME

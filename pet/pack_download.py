@@ -36,7 +36,7 @@ SCHEMA = 1
 PART_SUFFIX = ".part"
 _CHUNK = 1024 * 1024
 _MAX_PART_BYTES = 4 * 1024 * 1024 * 1024        # 单分件上限 4GiB
-_USER_AGENT = "dsh-pet-pack/1"
+_USER_AGENT = "dsh-pet-voice-chat-pack/1"
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 
 

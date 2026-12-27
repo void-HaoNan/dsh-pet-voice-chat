@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from pet import voice_fallback as vf
-from realtime_voice_chat.gpu_gate import evaluate_gpu_gate
+from dsh_pet_voice_chat.gpu_gate import evaluate_gpu_gate
 
 
 class FakeConfig:

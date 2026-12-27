@@ -11,29 +11,29 @@ from types import SimpleNamespace
 
 import pytest
 
-from realtime_voice_chat.arbiter import (
+from dsh_pet_voice_chat.arbiter import (
     EXTERNAL_UNTRUSTED_RULE,
     MIC,
     ExternalItem,
     TurnArbiter,
     TurnProposal,
 )
-from realtime_voice_chat.asr_filter import is_low_information_transcript
-from realtime_voice_chat.context import HistoryEntry, trim_history
-from realtime_voice_chat.endpoint import (
+from dsh_pet_voice_chat.asr_filter import is_low_information_transcript
+from dsh_pet_voice_chat.context import HistoryEntry, trim_history
+from dsh_pet_voice_chat.endpoint import (
     DEFINITE_END,
     PROBABLE_END,
     SPEECH_RESUME,
     SPEECH_START,
     EndpointDetector,
 )
-from realtime_voice_chat.mic import mic_open_error_message
-from realtime_voice_chat.service import (
+from dsh_pet_voice_chat.mic import mic_open_error_message
+from dsh_pet_voice_chat.service import (
     DEFAULT_SYSTEM_PROMPT,
     VoiceChatService,
 )
-from realtime_voice_chat.speech_text import clean_for_speech
-from realtime_voice_chat.tts import (
+from dsh_pet_voice_chat.speech_text import clean_for_speech
+from dsh_pet_voice_chat.tts import (
     GptSovitsLocalTts,
     StreamFormat,
     TtsStream,
@@ -267,7 +267,7 @@ def test_history_metadata_round_trips_and_trims():
         HistoryEntry("user", "问", "plugin", "external", 100.5, "甲"),
         HistoryEntry("assistant", "答", "plugin", "external", 100.5),
     ]
-    from realtime_voice_chat.context import _sanitize
+    from dsh_pet_voice_chat.context import _sanitize
     clean = _sanitize(entries)
     assert clean[0] == {
         "role": "user", "content": "问", "source": "plugin",
@@ -648,7 +648,7 @@ def _wav_header(rate=32000, channels=1, bits=16):
 
 
 def test_local_tts_uses_read1_for_low_latency(monkeypatch):
-    from realtime_voice_chat import tts as tts_mod
+    from dsh_pet_voice_chat import tts as tts_mod
 
     class RespRead1:
         def __init__(self):

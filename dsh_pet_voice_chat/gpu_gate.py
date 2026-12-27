@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from realtime_voice_chat.hwprobe import (
+from dsh_pet_voice_chat.hwprobe import (
     GPU_MEMORY_CACHE_TTL,
     is_nvidia,
     probe_gpu_memory,

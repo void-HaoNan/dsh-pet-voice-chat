@@ -21,15 +21,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from realtime_voice_chat import asr as asr_mod
-from realtime_voice_chat import asr_worker as worker_mod
-from realtime_voice_chat.asr import (
+from dsh_pet_voice_chat import asr as asr_mod
+from dsh_pet_voice_chat import asr_worker as worker_mod
+from dsh_pet_voice_chat.asr import (
     MAX_BUFFER_BYTES,
     AsrUnavailable,
     LocalWhisperAsr,
     build_wav,
 )
-from realtime_voice_chat.asr_service import DEFAULT_URL
+from dsh_pet_voice_chat.asr_service import DEFAULT_URL
 
 pytestmark = pytest.mark.core
 

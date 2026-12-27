@@ -3,8 +3,8 @@
 
 import pytest
 
-from realtime_voice_chat import gpu_gate
-from realtime_voice_chat.gpu_gate import (
+from dsh_pet_voice_chat import gpu_gate
+from dsh_pet_voice_chat.gpu_gate import (
     CLOUD_ASR_BACKEND,
     CLOUD_TTS_BACKEND,
     FREE_VRAM_TOLERANCE_MB,
@@ -109,7 +109,7 @@ def test_probe_failure_ok_false_falls_back():
 
 
 def test_empty_probe_result_is_no_nvidia_not_probe_failed():
-    from realtime_voice_chat.hwprobe import empty_result
+    from dsh_pet_voice_chat.hwprobe import empty_result
 
     decision = evaluate_gpu_gate(empty_result())
     assert decision.fallback_reason == REASON_NO_NVIDIA

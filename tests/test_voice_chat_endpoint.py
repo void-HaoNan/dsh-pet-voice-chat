@@ -7,7 +7,7 @@ import pytest
 """
 import struct
 
-from realtime_voice_chat.endpoint import (
+from dsh_pet_voice_chat.endpoint import (
     DEFINITE_END,
     PROBABLE_END,
     SPEECH_RESUME,

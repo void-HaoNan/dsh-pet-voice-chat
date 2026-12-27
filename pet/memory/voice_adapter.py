@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """语音链路记忆适配器：把 ``MemoryService`` 接到核心 ``memory_provider`` 缝。
 
-核心 ``realtime_voice_chat`` 只认鸭子类型回调（recall / remember_turn / remember），
+核心 ``dsh_pet_voice_chat`` 只认鸭子类型回调（recall / remember_turn / remember），
 不 import ``pet.*``；本模块是宿主侧胶水：
 
 - ``recall(query, channel=...)`` 转调 ``MemoryService.recall``，返回注入文本；

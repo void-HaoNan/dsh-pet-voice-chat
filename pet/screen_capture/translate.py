@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.request
 
-log = logging.getLogger("dsh-pet-standalone")
+log = logging.getLogger("dsh-pet-voice-chat")
 
 __all__ = ["TranslateError", "translate_text"]
 

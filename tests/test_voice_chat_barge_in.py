@@ -12,15 +12,15 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from realtime_voice_chat.barge_in import BargeInDetector
-from realtime_voice_chat.endpoint import (
+from dsh_pet_voice_chat.barge_in import BargeInDetector
+from dsh_pet_voice_chat.endpoint import (
     DEFINITE_END,
     PROBABLE_END,
     SPEECH_START,
     EndpointDetector,
 )
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 def _voiced(ms: int, amp: int = 8000) -> bytes:

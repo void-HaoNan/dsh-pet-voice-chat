@@ -135,7 +135,7 @@ def test_config_v4_migrates_legacy_chat_fields(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("pet.chat.models.SecretStore", _FakeStore)
 
     root = tmp_path / "appdata"
-    cfg_dir = root / "dsh-pet-standalone"
+    cfg_dir = root / "dsh-pet-voice-chat"
     cfg_dir.mkdir(parents=True)
     (cfg_dir / "config.json").write_text(json.dumps({
         "version": 2,
@@ -523,10 +523,10 @@ def test_no_chat_packaging_uses_isolated_entrypoint():
     # spec 是构建产物（*.spec 已 gitignore）；干净检出时不存在则跳过，
     # 存在时（本机构建过）校验无 Chat 变体必须排除 pet.chat。
     for spec_name in (
-        "dsh-pet-standalone.spec",
-        "dsh-pet-standalone-hd.spec",
-        "dsh-pet-standalone-gif.spec",
-        "dsh-pet-standalone-webm.spec",
+        "dsh-pet-voice-chat.spec",
+        "dsh-pet-voice-chat-hd.spec",
+        "dsh-pet-voice-chat-gif.spec",
+        "dsh-pet-voice-chat-webm.spec",
     ):
         spec_path = Path(spec_name)
         if not spec_path.is_file():
@@ -534,7 +534,7 @@ def test_no_chat_packaging_uses_isolated_entrypoint():
         spec = spec_path.read_text(encoding="utf-8")
         assert "pet_entry_no_chat.py" in spec
         assert "'pet.chat'" in spec
-    for spec_name in ("dsh-pet-standalone-gif-chat.spec", "dsh-pet-standalone-webm-chat.spec"):
+    for spec_name in ("dsh-pet-voice-chat-gif-chat.spec", "dsh-pet-voice-chat-webm-chat.spec"):
         spec_path = Path(spec_name)
         if not spec_path.is_file():
             continue
@@ -2463,9 +2463,9 @@ def test_config_variant_dir_and_legacy_migration(tmp_path, monkeypatch):
     (legacy / "config.json").write_text('{"version": 3, "scale": 0.85}', encoding="utf-8")
     (legacy / "sessions").mkdir()
 
-    monkeypatch.setattr(config_mod, "APP_DIR_NAME", "dsh-pet-standalone-webm-chat")
+    monkeypatch.setattr(config_mod, "APP_DIR_NAME", "dsh-pet-voice-chat-webm-chat")
     cfg = config_mod.Config(tmp_path)
-    assert cfg.dir == tmp_path / "dsh-pet-standalone-webm-chat"
+    assert cfg.dir == tmp_path / "dsh-pet-voice-chat-webm-chat"
     assert cfg.path.is_file()
     assert cfg.get("scale") == 0.85
     assert (cfg.dir / "sessions").is_dir()
@@ -2480,7 +2480,7 @@ def test_config_shared_dir_when_no_variant_marker(tmp_path):
     from pet import config as config_mod
 
     cfg = config_mod.Config(tmp_path)
-    assert cfg.dir == tmp_path / "dsh-pet-standalone"
+    assert cfg.dir == tmp_path / "dsh-pet-voice-chat"
 
 
 def test_provider_config_verify_ssl_roundtrip():

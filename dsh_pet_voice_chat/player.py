@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""流式播放：winmm waveOut 边收边写（复用 realtime_voice_chat.winmm.WinmmApi）。
+"""流式播放：winmm waveOut 边收边写（复用 dsh_pet_voice_chat.winmm.WinmmApi）。
 
 独立通道——不碰 VoiceChimeService/QMediaPlayer（报时/朗读），出声仲裁属阶段 5（C4）。
 write 非阻塞（~0.2ms 级），reset 立即截断（打断用），close 收尾。
@@ -16,7 +16,7 @@ import logging
 import math
 import threading
 
-log = logging.getLogger("realtime_voice_chat.player")
+log = logging.getLogger("dsh_pet_voice_chat.player")
 
 
 def clamp_percent(value) -> int:
@@ -100,7 +100,7 @@ class PcmGainStage:
        这类奇数块），块长不保证是帧长（``channels * bits // 8``）的整数倍；
     2. 句与句是彼此独立的流，单句总字节数也可能是奇数（尾部截断半个样本）。
 
-    若对每个块独立调用 :func:`realtime_voice_chat.winmm.scale_pcm16`（按 16-bit 样本
+    若对每个块独立调用 :func:`dsh_pet_voice_chat.winmm.scale_pcm16`（按 16-bit 样本
     读），奇数块尾部那半个样本会被丢掉，下一块（或下一句）的字节相位整体错开一字节
     ——高字节被当成低字节，缩放结果变成响亮的噪声；而满音量直通时 waveOut 会把相邻
     buffer 的字节接起来，所以 100% 正常、只有 <100% 才爆。

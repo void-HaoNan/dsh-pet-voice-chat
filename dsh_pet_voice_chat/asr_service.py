@@ -2,7 +2,7 @@
 """本地语音转写服务（faster-whisper / Qwen3-ASR）的生命周期管理：探测、拉起、状态文件、只杀自己拉起的进程。
 
 与 ``tts_service.GptSovitsServiceManager`` 同一套所有权语义，但服务端是应用自带的
-HTTP 工作进程（``realtime_voice_chat.asr_worker`` / ``qwen3_asr_worker``）：
+HTTP 工作进程（``dsh_pet_voice_chat.asr_worker`` / ``qwen3_asr_worker``）：
 
 - 端口已有健康的本地转写服务（无论谁拉起）→ ``state="running"``，``owned`` 仅在
   状态文件声明 owned 且 pid 存活时才是 True；
@@ -58,7 +58,7 @@ DEFAULT_URL = "http://127.0.0.1:8001"
 QWEN3_DEFAULT_URL = "http://127.0.0.1:8002"
 STATE_FILE_NAME = "voice-asr-service.json"
 QWEN3_STATE_FILE_NAME = "voice-qwen3-asr-service.json"
-APP_DIR_NAME = "dsh-pet-standalone"
+APP_DIR_NAME = "dsh-pet-voice-chat"
 VALID_STATES = (
     "running",
     "starting",

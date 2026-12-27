@@ -14,9 +14,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from realtime_voice_chat import asr_worker as worker_mod
-from realtime_voice_chat import qwen3_asr_worker as qwen_mod
-from realtime_voice_chat.asr import build_wav
+from dsh_pet_voice_chat import asr_worker as worker_mod
+from dsh_pet_voice_chat import qwen3_asr_worker as qwen_mod
+from dsh_pet_voice_chat.asr import build_wav
 
 pytestmark = pytest.mark.core
 

@@ -24,7 +24,7 @@
   实际踩到的假红见 `_has_packable_source` 与 `import_closure` 的说明。
 
 用法：
-    python scripts/verify_bundle_runtime.py --app-dir dist-onedir/dsh-pet-standalone-webm-chat
+    python scripts/verify_bundle_runtime.py --app-dir dist-onedir/dsh-pet-voice-chat-webm-chat
     python scripts/verify_bundle_runtime.py --exe <path to exe>
     python scripts/verify_bundle_runtime.py --environment
 
@@ -66,8 +66,8 @@ MINIMUM_MODULES = (
 # 函数内懒 import、要么依赖运行时动态 seam，PyInstaller 静态分析不保证收全，因此
 # 三个构建脚本显式 hidden-import，并在产物侧由本门禁按模块名复核。全部变体都带。
 BUNDLED_APP_MODULES = (
-    "realtime_voice_chat.gpu_gate",
-    "realtime_voice_chat.asr_filter",
+    "dsh_pet_voice_chat.gpu_gate",
+    "dsh_pet_voice_chat.asr_filter",
     "pet.onboarding_wizard",
     "pet.voice_components",
     "pet.voice_fallback",

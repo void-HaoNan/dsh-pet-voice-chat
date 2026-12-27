@@ -2,7 +2,7 @@
 """
 动画目录（catalog）—— 全部动画名、文件映射、分类与几何常量的"事实来源"。
 
-素材来源：dsh-pet 插件（https://github.com/PC2005-cloud/dsh-pet）的
+素材来源：上游 dsh-pet 插件（https://github.com/PC2005-cloud/dsh-pet）的
 assets/thumb/*.webm（640×360 透明 webm，VP9 alpha）。
 
 几何常量与原插件 client.js 完全一致：
@@ -195,7 +195,7 @@ def user_characters_dir() -> Path:
     cwd 随启动方式漂移（装上但换个启动方式就找不到——终审点名）。
     """
     from . import config as _config  # 延迟导入防环：config 顶层 import catalog
-    app_dir_name = getattr(_config, 'APP_DIR_NAME', 'dsh-pet-standalone')
+    app_dir_name = getattr(_config, 'APP_DIR_NAME', 'dsh-pet-voice-chat')
     return _data_character_dirs(app_dir_name)[0]
 
 
@@ -204,8 +204,8 @@ def external_character_dirs() -> list[Path]:
 
     顺序：
     1. exe 同目录 / 当前工作目录下的 characters/
-    2. 打包变体数据目录下的 characters/（变体感知，如 dsh-pet-standalone-webm-chat）
-    3. 旧目录 dsh-pet-standalone/characters/（兼容老用户已在旧目录放置的角色）
+    2. 打包变体数据目录下的 characters/（变体感知，如 dsh-pet-voice-chat-webm-chat）
+    3. 非变体当前目录与旧名目录（dsh-pet-standalone/characters/）兜底
 
     数据目录名复用 config.APP_DIR_NAME（延迟导入，避免与 config 顶层
     ``from . import catalog`` 构成循环依赖）。
@@ -218,11 +218,13 @@ def external_character_dirs() -> list[Path]:
     dirs.append(base / 'characters')
 
     from . import config as _config  # 延迟导入防环：config 顶层 import catalog
-    app_dir_name = getattr(_config, 'APP_DIR_NAME', 'dsh-pet-standalone')
+    app_dir_name = getattr(_config, 'APP_DIR_NAME', 'dsh-pet-voice-chat')
     dirs.extend(_data_character_dirs(app_dir_name))
-    # 非变体旧目录兜底：老用户已放入的角色不能因为变体拆分而丢
-    if app_dir_name != 'dsh-pet-standalone':
-        dirs.extend(_data_character_dirs('dsh-pet-standalone'))
+    # 非变体当前目录与旧名目录兜底：老用户已放入的角色不能因为变体拆分或改名而丢
+    legacy_names = getattr(_config, 'legacy_app_dir_names', lambda _name=None: ())(app_dir_name)
+    for name in (_config.APP_NAME, *legacy_names):
+        if name and name != app_dir_name:
+            dirs.extend(_data_character_dirs(name))
     return dirs
 
 

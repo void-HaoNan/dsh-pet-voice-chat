@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""联网检查、下载并启动 dsh-pet 更新安装包。
+"""联网检查、下载并启动 dsh-pet-voice-chat 更新安装包。
 
 更新协议刻意保持为静态 JSON + 完整 Inno Setup 安装包：manifest 可以通过
 GitHub API / CDN 多源获取，安装包则按 manifest 中的 URL 顺序回退。客户端在
@@ -47,7 +47,7 @@ _UPDATE_JSON_URLS = (
     f'https://fastly.jsdelivr.net/gh/{REPO}@main/update.json',
     f'https://gcore.jsdelivr.net/gh/{REPO}@main/update.json',
 )
-_USER_AGENT = 'dsh-pet-standalone-updater'
+_USER_AGENT = 'dsh-pet-voice-chat-updater'
 _TRUSTED_ASSET_HOSTS = {
     'github.com',
     'objects.githubusercontent.com',
@@ -258,7 +258,7 @@ def select_windows_installer(release: dict, *, include_chat: bool = True) -> dic
     """按当前 Windows 构建变体选择 Inno Setup 安装包。"""
     if os.name != 'nt' or not isinstance(release, dict):
         return None
-    wanted = 'dsh-pet-standalone-webm-chat-setup.exe' if include_chat else 'dsh-pet-standalone-webm-setup.exe'
+    wanted = 'dsh-pet-voice-chat-webm-chat-setup.exe' if include_chat else 'dsh-pet-voice-chat-webm-setup.exe'
     details = (release.get('asset_details') or {}).get(wanted)
     if details is not None:
         return details
@@ -271,7 +271,7 @@ def select_windows_installer(release: dict, *, include_chat: bool = True) -> dic
 def _safe_filename(name: str) -> str:
     value = Path(str(name)).name
     value = re.sub(r'[^A-Za-z0-9._() -]+', '_', value).strip(' .')
-    return value or 'dsh-pet-update.exe'
+    return value or 'dsh-pet-voice-chat-update.exe'
 
 
 def download_asset(
@@ -291,7 +291,7 @@ def download_asset(
         raise ValueError('更新资产缺少 size 或 SHA-256，已停止自动安装')
     target_dir = Path(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
-    final_path = target_dir / _safe_filename(asset.get('name') or 'dsh-pet-update.exe')
+    final_path = target_dir / _safe_filename(asset.get('name') or 'dsh-pet-voice-chat-update.exe')
     errors = []
     for url in urls:
         if not _trusted_https_url(url):
@@ -358,7 +358,7 @@ def start_installer(installer_path: str | os.PathLike) -> None:
 def update_cache_dir(config_dir: str | os.PathLike | None = None) -> Path:
     if config_dir:
         return Path(config_dir) / 'updates'
-    return Path(tempfile.gettempdir()) / 'dsh-pet-updates'
+    return Path(tempfile.gettempdir()) / 'dsh-pet-voice-chat-updates'
 
 
 # ====================================================================== 应用更新状态与启动钩子

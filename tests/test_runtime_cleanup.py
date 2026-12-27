@@ -182,7 +182,7 @@ def test_posix_marker_without_pid_is_conservative(tmp_path: Path, monkeypatch) -
     directory = tmp_path / "_MEI55557"
     directory.mkdir()
     (directory / OWNER_MARKER_NAME).write_text(
-        json.dumps({"owner": "dsh-pet-standalone"}), encoding="utf-8"
+        json.dumps({"owner": "dsh-pet-voice-chat"}), encoding="utf-8"
     )
     # 只代理模块内的 os 视图，绝不改全局 os.name（会污染 pathlib 的 WindowsPath 工厂）
     real_os = os

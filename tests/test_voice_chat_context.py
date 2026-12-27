@@ -9,8 +9,8 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 @pytest.fixture(scope="module")
@@ -195,7 +195,7 @@ def test_assembly_latency_microsecond_scale(qapp):
 
 
 def test_trim_history_single_over_budget_message_fits():
-    from realtime_voice_chat.context import trim_history
+    from dsh_pet_voice_chat.context import trim_history
 
     trimmed = trim_history([{"role": "assistant", "content": "字" * 50}], 10, 10)
     assert sum(len(m["content"]) for m in trimmed) <= 10
@@ -206,7 +206,7 @@ def test_trim_history_single_over_budget_message_fits():
 
 
 def test_history_writer_flush_reports_write_failure(tmp_path, monkeypatch):
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
 
     def boom(_path, _history):
         raise OSError("磁盘满")
@@ -222,7 +222,7 @@ def test_history_writer_flush_reports_write_failure(tmp_path, monkeypatch):
 
 
 def test_history_writer_close_joins_writer_thread(tmp_path, monkeypatch):
-    from realtime_voice_chat import context
+    from dsh_pet_voice_chat import context
 
     entered = threading.Event()
     release = threading.Event()

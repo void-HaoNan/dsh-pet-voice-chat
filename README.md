@@ -1,4 +1,4 @@
-# 实时语音聊天 · realtime-voice-chat
+# 实时语音桌宠 · dsh-pet-voice-chat
 
 > **定位**：一个**实时语音聊天引擎**——麦克风采集 → 能量端点 → 流式 ASR → LLM 抢跑 → 分句 → 流式 TTS → 播放 → 打断（barge-in）→ 外部回合仲裁 → 多轮上下文。
 > **桌宠是默认输出适配器**：同一套核心引擎可挂桌宠（PySide6 悬浮窗 + 气泡字幕），也可被任意无界面的宿主复用。
@@ -25,7 +25,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph CORE["核心 realtime_voice_chat/（仅 stdlib + aiohttp，零 Qt）"]
+    subgraph CORE["核心 dsh_pet_voice_chat/（仅 stdlib + aiohttp，零 Qt）"]
         MIC[mic 麦克风采集] --> EP[endpoint 能量端点]
         EP --> ASR[asr 流式 ASR<br/>豆包云 / 本地服务]
         ASR --> SVC[service 编排<br/>抢跑 / generation 令牌 / 抢断]
@@ -52,7 +52,7 @@ flowchart LR
     SVC -.on_sentence / on_interrupt.-> PETUI
 ```
 
-- **核心包 `realtime_voice_chat/`**：`mic` `endpoint` `asr` `asr_worker` `qwen3_asr_worker` `asr_service` `asr_filter` `tts` `tts_service` `player` `winmm` `barge_in` `service` `context` `arbiter` `hwprobe` `gpu_gate` `trace` `scheduler` `speech_text` `secrets` `language_options`。只依赖 Python 标准库 + `aiohttp`（惰性导入）；不 import `PySide6` / `pet.*`。
+- **核心包 `dsh_pet_voice_chat/`**：`mic` `endpoint` `asr` `asr_worker` `qwen3_asr_worker` `asr_service` `asr_filter` `tts` `tts_service` `player` `winmm` `barge_in` `service` `context` `arbiter` `hwprobe` `gpu_gate` `trace` `scheduler` `speech_text` `secrets` `language_options`。只依赖 Python 标准库 + `aiohttp`（惰性导入）；不 import `PySide6` / `pet.*`。
 - **上下文、时间与说话人**：语音每轮在最新用户消息动态附带当前日期/星期/时间/时区与距上次对话间隔（`<time_context>`，不改静态人设前缀）；历史条目持久化时间戳与来源/信任/说话人标签，送模型时用户消息带时间前缀、弹幕等外部条目标注昵称并包不可信定界，模型能分清「主人说的」与「某个弹幕说的」。
 - **桌宠适配器 `pet/`**：`pet/voice_factory.py` 从配置、钥匙串与当前聊天 Provider 装配服务并注入 Qt seam；`pet/voice_chat/` 是语音对话行为设置页；`pet/settings_model_api.py` 装配「模型与 API」；其余是桌宠本体（动画、气泡、菜单、角色包、记忆、更新等）。直播弹幕插件在私有仓 `dsh-pet-live`，公开核心只保留插件 API 与外部回合提交协议。
 - **语音组件**：`pet/voice_components.py` 判断本机是否已安装并执行下载（faster-whisper / Qwen3 模型与 GPT-SoVITS 整合包）；`pet/voice_component_ui.py` 显示已安装/未安装并提供下载安装入口。
@@ -84,7 +84,7 @@ flowchart LR
 
 ## 数据与隐私
 
-- 数据目录默认 `%APPDATA%\dsh-pet-standalone`（macOS / Linux 使用各自用户数据目录）；配置、会话、记忆数据库、角色素材与本地语音组件都存本机。
+- 数据目录默认 `%APPDATA%\dsh-pet-voice-chat`（macOS / Linux 使用各自用户数据目录）；配置、会话、记忆数据库、角色素材与本地语音组件都存本机。旧版 `dsh-pet-standalone` 目录在首次启动时自动整目录迁移到新名（旧路径保留目录联接，已装插件无需重装）。
 - 密钥只进系统 keyring（豆包云语音 `voice_chat/doubao_key`、各聊天 Provider 的 `provider/<id>`、搜索 API Key、插件许可与直播弹幕 cookie 在插件命名空间）；不写入 `config.json`、不写日志。
 - 零遥测；详细的外发数据与接收方见 [PRIVACY.md](PRIVACY.md)。
 

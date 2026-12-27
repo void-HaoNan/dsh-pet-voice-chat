@@ -8,8 +8,8 @@ import urllib.request
 
 import pytest
 
-from realtime_voice_chat import tts as tts_mod
-from realtime_voice_chat.tts import (
+from dsh_pet_voice_chat import tts as tts_mod
+from dsh_pet_voice_chat.tts import (
     DoubaoCloudTts,
     GptSovitsLocalTts,
     StreamFormat,

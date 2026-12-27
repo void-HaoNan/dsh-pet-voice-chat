@@ -186,8 +186,8 @@ def test_empty_xdg_config_home_does_not_produce_relative_path(monkeypatch):
 
     monkeypatch.setattr(_catalog, "sys", types.SimpleNamespace(platform="linux", frozen=False))
     monkeypatch.setenv("XDG_CONFIG_HOME", "")
-    dirs = _catalog._data_character_dirs("dsh-pet-standalone")
-    assert dirs == [_Path.home() / ".config" / "dsh-pet-standalone" / "characters"]
+    dirs = _catalog._data_character_dirs("dsh-pet-voice-chat")
+    assert dirs == [_Path.home() / ".config" / "dsh-pet-voice-chat" / "characters"]
     assert dirs[0].is_absolute()
 
 

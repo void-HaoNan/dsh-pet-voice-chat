@@ -15,7 +15,7 @@
 
 三端脚本的 `--hidden-import` 与 `scripts/verify_bundle_runtime.py::BUNDLED_APP_MODULES` 必须逐项一致（`tests/test_new_modules_packaging.py` 守卫）。当前清单：
 
-`realtime_voice_chat.gpu_gate`、`realtime_voice_chat.asr_filter`、`pet.onboarding_wizard`、`pet.voice_components`、`pet.voice_fallback`、`pet.voice_fallback_dialog`、`pet.settings_environment`、`pet.settings_draft`、`pet.settings_memory_domain`、`pet.settings_plugins_domain`、`pet.plugin_card`、`pet.plugin_settings_dialog`、`pet.plugin_update_panel`、`pet.voice_component_ui`、`pet.voice_component_consent`、`pet.provider_templates`、`pet.memory.service`、`pet.memory.store`、`pet.memory.migrate`、`pet.memory.policy`、`pet.memory.retrieval`、`pet.memory.embedding`、`pet.memory.extract`、`pet.memory.consolidate`、`pet.memory.scheduler`、`pet.memory.sinks`、`pet.memory.voice_adapter`。
+`dsh_pet_voice_chat.gpu_gate`、`dsh_pet_voice_chat.asr_filter`、`pet.onboarding_wizard`、`pet.voice_components`、`pet.voice_fallback`、`pet.voice_fallback_dialog`、`pet.settings_environment`、`pet.settings_draft`、`pet.settings_memory_domain`、`pet.settings_plugins_domain`、`pet.plugin_card`、`pet.plugin_settings_dialog`、`pet.plugin_update_panel`、`pet.voice_component_ui`、`pet.voice_component_consent`、`pet.provider_templates`、`pet.memory.service`、`pet.memory.store`、`pet.memory.migrate`、`pet.memory.policy`、`pet.memory.retrieval`、`pet.memory.embedding`、`pet.memory.extract`、`pet.memory.consolidate`、`pet.memory.scheduler`、`pet.memory.sinks`、`pet.memory.voice_adapter`。
 
 仅 chat 变体要求（`CHAT_APP_MODULES`）：`pet.chat.ai_context`、`pet.chat.http_pool`。Windows 专属兜底：`win32ctypes.pywin32.win32cred`（keyring 后端依赖）。只有经 `importlib` / 字符串模块名动态加载、或运行时 seam 挂载导致 PyInstaller 静态分析收不全的模块，才必须同步三端脚本与门禁清单；普通静态 `from` 导入（包括函数体内静态 `from pet.tts.weights_sync import ...`）会被 PyInstaller 自动跟随收录。非 provider 的 `pet/tts/` 辅助模块（如 `weights_sync.py`）不要放进 `pet/tts/__init__.py` 注册列表。
 
@@ -28,7 +28,7 @@
 
 ### 1.3 Windows 安装器
 
-- `packaging/dsh-pet.iss`（Inno Setup）读取 `PRIVACY.md` / `THIRD_PARTY_BUNDLE.md` 作为许可/隐私页，版本号唯一来源 `pet/__init__.py`（`MyAppVersion` 由构建脚本传入，不能写死第二处）。
+- `packaging/dsh-pet-voice-chat.iss`（Inno Setup）读取 `PRIVACY.md` / `THIRD_PARTY_BUNDLE.md` 作为许可/隐私页，版本号唯一来源 `pet/__init__.py`（`MyAppVersion` 由构建脚本传入，不能写死第二处）。
 - 安装器支持 `--stop` / `--uninstall-cleanup` / `--uninstall-data`（卸载时询问保留配置/记忆/模型）/ `--settings`（在 `import pet.app` 前分流）；应用开机自启不依赖 `start /D`。
 - 入口脚本：`packaging/pet_entry.py`（chat 变体）与 `packaging/pet_entry_no_chat.py`（no-chat 变体）。
 

@@ -44,7 +44,13 @@ from .voice import self_talk as self_talk_voice
 from . import slot_manager as slot_manager_mod
 from . import updater
 from . import webm_clip as webm_clip_mod
-from .config import APP_DIR_NAME, Config, _default_base
+from .config import (
+    APP_DIR_NAME,
+    Config,
+    _default_base,
+    migrate_legacy_appdata_dirs,
+    migrate_legacy_local_dirs,
+)
 from .context_menus.icons import vector_menu_icon
 from .context_menus.shared import add_tray_action, open_deepseek_web
 from .desktop_notify import DesktopNotification, position_stack
@@ -1896,7 +1902,7 @@ class AppShell:
                 if channel.play_file(str(cached), log_tag="点击自言自语"):
                     # 落一条日志：本地播报与"偷偷回落到在线合成"必须能分辨，
                     # 否则文件名对不上时只会表现为"声音怎么变了"却查不出原因。
-                    logging.getLogger("dsh-pet-standalone").info(
+                    logging.getLogger("dsh-pet-voice-chat").info(
                         "点击自言自语：播放预缓存台词 %s（本地，不走网络）", cached.name)
                     return True
             except Exception:
@@ -1940,7 +1946,7 @@ class AppShell:
             logging.exception("启动台词语音预缓存失败（不影响点击朗读）")
             return False
         if started:
-            logging.getLogger("dsh-pet-standalone").info(
+            logging.getLogger("dsh-pet-voice-chat").info(
                 "已开始后台预缓存台词语音%s", f"（{reason}）" if reason else "")
         return started
 
@@ -2076,11 +2082,11 @@ class AppShell:
                 return
             except Exception:
                 pass
-        logging.getLogger("dsh-pet-standalone").warning("%s", message)
+        logging.getLogger("dsh-pet-voice-chat").warning("%s", message)
 
     def _voice_chat_log(self, message: str) -> None:
         """服务日志缝（服务默认 ``print``；宿主统一落 logging）。"""
-        logging.getLogger("dsh-pet-standalone").info("%s", message)
+        logging.getLogger("dsh-pet-voice-chat").info("%s", message)
 
     # ------------------------------------------------------------ 插件宿主
     _LEGACY_DANMAKU_KEYS = (
@@ -3979,7 +3985,7 @@ class AppShell:
                 mgr.stop_owned()
             except Exception:
                 logging.exception("重建前停止本地 TTS 服务失败")
-        from realtime_voice_chat.tts_service import GptSovitsServiceManager
+        from dsh_pet_voice_chat.tts_service import GptSovitsServiceManager
 
         from . import win_job
         mgr = GptSovitsServiceManager(
@@ -4069,7 +4075,7 @@ class AppShell:
 
     def _ensure_asr_service_manager(self):
         """懒构建本地 ASR 服务管理器；后端/目录/地址/模型/设备改了即重建。"""
-        from realtime_voice_chat.asr_service import (
+        from dsh_pet_voice_chat.asr_service import (
             LocalAsrServiceManager,
             state_file_name_for_backend,
         )
@@ -4709,7 +4715,7 @@ class AppShell:
         return True
 
     def _context_history_path(self):
-        from realtime_voice_chat.context import context_file_path
+        from dsh_pet_voice_chat.context import context_file_path
 
         return context_file_path(self.config)
 
@@ -6398,7 +6404,7 @@ class AppShell:
         tray.setContextMenu(menu)
         # 托盘提示同样说实话：默认的通用 tooltip 会让"桌面上什么都没有"看起来像
         # 悬停没反应，而不是"这只宠物当前没有捕获窗"。
-        tray.setToolTip("dsh-pet：没有可显示的桌宠（slot0 未活跃）")
+        tray.setToolTip("实时语音桌宠：没有可显示的桌宠（slot0 未活跃）")
         tray.show()
         if not QSystemTrayIcon.isSystemTrayAvailable():
             from PySide6.QtWidgets import QWidget, QVBoxLayout, QPushButton
@@ -6810,7 +6816,7 @@ class AppShell:
         menu.addAction('退出', self.request_app_quit)
 
         tray.setContextMenu(menu)
-        tray.setToolTip('dsh-pet 独立桌宠')
+        tray.setToolTip('实时语音桌宠')
         tray.show()
         # F5：菜单已由新菜单接管后，显式记录所有权并释放被替换的旧菜单
         #（owner 生命周期：强引用保活到替换，旧菜单延迟销毁防泄漏）。
@@ -6909,6 +6915,16 @@ def main(argv: list[str] | None = None, enable_chat: bool = True) -> int:
     from .qt_image_limits import apply_image_allocation_limit
     apply_image_allocation_limit()
 
+    # 应用改名（旧名 dsh-pet-standalone → dsh-pet-voice-chat）：先整目录迁移旧数据
+    # 目录（APPDATA 的配置/会话/记忆 + LOCALAPPDATA 的模型/插件）并在旧路径留目录
+    # 联接；必须在创建新配置目录与单实例门锁之前完成，否则新目录被提前创建会让
+    # 整目录改名失败（只能退回复制配置）。
+    try:
+        migrate_legacy_appdata_dirs()
+        migrate_legacy_local_dirs()
+    except Exception:
+        logging.exception("旧名数据目录迁移失败，继续按新目录启动")
+
     # 确定配置根目录
     config_dir = _default_base() / APP_DIR_NAME
 
@@ -6945,7 +6961,7 @@ def main(argv: list[str] | None = None, enable_chat: bool = True) -> int:
         # 一次性迁移判定并冻结本次运行快照；功能页写盘只影响下次启动。
         feature_activation_mod.decide_and_freeze(config)
 
-        logging.info("dsh-pet-standalone 启动 (slot: %s, instance: %s)", slot_id, instance_id)
+        logging.info("dsh-pet-voice-chat 启动 (slot: %s, instance: %s)", slot_id, instance_id)
         _cleanup_stale_runtime_dirs()
         stale_removed = autostart_mod.cleanup_stale_entries()
         if stale_removed:
@@ -6957,7 +6973,7 @@ def main(argv: list[str] | None = None, enable_chat: bool = True) -> int:
             controller.start()
         except Exception as exc:
             logging.exception("启动失败")
-            _show_startup_error("dsh-pet-standalone", str(exc))
+            _show_startup_error("dsh-pet-voice-chat", str(exc))
             return 1
 
         # 首次使用向导：只在真实入口（python -m pet / 冻结入口）调度，不放进

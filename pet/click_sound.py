@@ -792,7 +792,7 @@ def _sound_cache_dir() -> Path:
     candidates: list[Path] = []
     if base:
         candidates.append(Path(base) / "sounds_cache")
-    candidates.append(Path(tempfile.gettempdir()) / "dsh-pet" / "sounds_cache")
+    candidates.append(Path(tempfile.gettempdir()) / "dsh-pet-voice-chat" / "sounds_cache")
     for result in candidates:
         try:
             result.mkdir(parents=True, exist_ok=True)
@@ -800,7 +800,7 @@ def _sound_cache_dir() -> Path:
             return result
         except OSError:
             continue
-    fallback = Path(tempfile.gettempdir()) / "dsh-pet" / "sounds_cache"
+    fallback = Path(tempfile.gettempdir()) / "dsh-pet-voice-chat" / "sounds_cache"
     _SOUND_CACHE_DIR = fallback
     return fallback
 
@@ -846,7 +846,7 @@ def _cache_path(source: Path) -> Path:
     try:
         cache_dir = _sound_cache_dir()
     except OSError:
-        cache_dir = Path(tempfile.gettempdir()) / "dsh-pet" / "sounds_cache"
+        cache_dir = Path(tempfile.gettempdir()) / "dsh-pet-voice-chat" / "sounds_cache"
     return cache_dir / f"{source.stem}-{digest}.wav"
 
 

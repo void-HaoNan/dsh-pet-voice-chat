@@ -112,7 +112,7 @@ _META_CACHE = ByteBudgetLru(_META_CACHE_MAX_BYTES)
 # 每轮素材更新新增整套 key 后永久留存，长期无界；写路径在合并后按
 # 「先写入先逐出」裁到上限（无访问时间戳，近似 LRU，仅防病态长尾），
 # 20000 条 ≈ 3MB 文件，正常使用（多角色 × 版本数）远够不到。
-_META_FILE_CACHE_PATH = Path(tempfile.gettempdir()) / "dsh-pet-media-meta-cache.json"
+_META_FILE_CACHE_PATH = Path(tempfile.gettempdir()) / "dsh-pet-voice-chat-media-meta-cache.json"
 _META_FILE_CACHE_MAX_ENTRIES = 20000
 _META_FILE_CACHE: dict | None = None
 # 加载边界体检出的死条目 key（源文件已不存在）：本进程后续落盘时顺手把这些条目
@@ -967,7 +967,7 @@ def _prune_dead_meta_file_cache(cache: dict) -> int:
     """逐出源文件已不存在的条目，返回逐出条数（N3，2026-09-29 审计）。
 
     pytest 临时路径这类条目在源文件删掉后永不失效（key 的 ``(mtime+size)``
-    再也没有匹配者），跨运行常驻在 ``%TEMP%/dsh-pet-media-meta-cache.json`` 里。
+    再也没有匹配者），跨运行常驻在 ``%TEMP%/dsh-pet-voice-chat-media-meta-cache.json`` 里。
     只在本进程第一次读该文件时做一次全表体检（``_get_meta_file_cache``），逐出的
     key 记入 :data:`_META_FILE_CACHE_DEAD` 供后续落盘复用——**不进** ``_ensure_meta``
     热路径，条数上限语义不变。

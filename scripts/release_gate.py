@@ -3,8 +3,8 @@
 
 用法（仓库根目录）::
 
-    python scripts/release_gate.py --app-dir dist-onedir/dsh-pet-standalone-webm-chat
-    python scripts/release_gate.py --exe dist-onedir/.../dsh-pet-standalone-webm-chat.exe
+    python scripts/release_gate.py --app-dir dist-onedir/dsh-pet-voice-chat-webm-chat
+    python scripts/release_gate.py --exe dist-onedir/.../dsh-pet-voice-chat-webm-chat.exe
     python scripts/release_gate.py --environment
     python scripts/release_gate.py --app-dir ... --smoke --report gate-report.json
 
@@ -91,7 +91,7 @@ def _run_smoke(exe: Path, *, timeout: float = 30.0, launch=None, stop=None,
                sleep=time.sleep, clock=time.monotonic) -> dict:
     launch = launch or _default_launch
     stop = stop or _default_stop
-    temp_root = Path(tempfile.mkdtemp(prefix="dsh-pet-gate-"))
+    temp_root = Path(tempfile.mkdtemp(prefix="dsh-pet-voice-chat-gate-"))
     env = _smoke_env(temp_root)
     process = None
     result = {"ok": False, "exe": str(exe), "stopped": False, "early_exit": None}

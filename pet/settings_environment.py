@@ -3,7 +3,7 @@
 
 **口径**：只读体检、不写配置、不联网、不阻塞 GUI：
 - 显卡：优先显示 ``voice_chat_hw_*`` 缓存；点「重新检测」在 daemon 线程里调
-  ``realtime_voice_chat.hwprobe.probe_gpu()``，结果只投纯 Python 队列，GUI 定时器取回；
+  ``dsh_pet_voice_chat.hwprobe.probe_gpu()``，结果只投纯 Python 队列，GUI 定时器取回；
   面板**不写回**配置缓存（更新页是只读状态页，写盘归首次启用语音对话的探测流程）。
 - 本地识别 / 合成服务：复用既有的 ``LocalAsrStatusBanner`` / ``ServiceStatusBanner``
   （它们本身只在可见时异步探测本机端口/状态文件，不联网）。
@@ -21,7 +21,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
-from realtime_voice_chat.hwprobe import probe_gpu, recommend_local
+from dsh_pet_voice_chat.hwprobe import probe_gpu, recommend_local
 
 from .asr_status_banner import LocalAsrStatusBanner
 from .voice_component_ui import VoiceComponentSummary

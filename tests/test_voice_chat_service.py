@@ -8,9 +8,9 @@ import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-import realtime_voice_chat.service as service_module
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+import dsh_pet_voice_chat.service as service_module
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 @pytest.fixture(scope="module")
@@ -523,7 +523,7 @@ def _fake_local_asr_class(created):
 
 
 def test_local_asr_backend_opens_without_key(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     created = []
     monkeypatch.setattr(
@@ -540,7 +540,7 @@ def test_local_asr_backend_opens_without_key(qapp, monkeypatch):
 
 
 def test_qwen3_local_asr_backend_uses_longer_start_timeout(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     created = []
     monkeypatch.setattr(
@@ -555,7 +555,7 @@ def test_qwen3_local_asr_backend_uses_longer_start_timeout(qapp, monkeypatch):
 
 
 def test_qwen3_local_asr_defaults_to_8002_url(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     created = []
     monkeypatch.setattr(
@@ -568,7 +568,7 @@ def test_qwen3_local_asr_defaults_to_8002_url(qapp, monkeypatch):
 
 
 def test_whisper_local_asr_defaults_to_8001_url(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     created = []
     monkeypatch.setattr(
@@ -581,7 +581,7 @@ def test_whisper_local_asr_defaults_to_8001_url(qapp, monkeypatch):
 
 
 def test_local_asr_late_final_accepted_after_new_session(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     created = []
     monkeypatch.setattr(
@@ -607,7 +607,7 @@ def test_local_asr_late_final_accepted_after_new_session(qapp, monkeypatch):
 
 
 def test_local_asr_start_failure_reports_clear_error(qapp, monkeypatch):
-    from realtime_voice_chat import asr as asr_mod
+    from dsh_pet_voice_chat import asr as asr_mod
 
     class BrokenLocalAsr:
         def __init__(self, *args, **kwargs):

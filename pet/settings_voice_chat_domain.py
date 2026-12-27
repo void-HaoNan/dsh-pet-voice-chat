@@ -119,7 +119,7 @@ def state_file_path(config=None) -> Path:
     if base:
         return Path(base) / STATE_FILE_NAME
     appdata = os.environ.get("APPDATA") or str(Path.home())
-    return Path(appdata) / "dsh-pet-standalone" / STATE_FILE_NAME
+    return Path(appdata) / "dsh-pet-voice-chat" / STATE_FILE_NAME
 
 
 def read_state_file(path) -> dict:
@@ -296,7 +296,7 @@ class ServiceStatusBanner(QWidget):
         self.hint_label.setText(hint)
         self.status_label.setToolTip(text)
         self.hint_label.setToolTip(hint)
-        from realtime_voice_chat.tts_service import server_log_file_path
+        from dsh_pet_voice_chat.tts_service import server_log_file_path
 
         self.setToolTip(
             f"服务地址：{self._url()}\n"

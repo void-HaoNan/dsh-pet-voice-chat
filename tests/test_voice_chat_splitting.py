@@ -7,8 +7,8 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
 from pet.chat_reply_voice import split_sentences
-from realtime_voice_chat.service import VoiceChatService, _split_clauses
-from realtime_voice_chat.tts import StreamFormat, TtsStream
+from dsh_pet_voice_chat.service import VoiceChatService, _split_clauses
+from dsh_pet_voice_chat.tts import StreamFormat, TtsStream
 
 
 @pytest.fixture(scope="module")
@@ -197,7 +197,7 @@ def test_netflix_cap_emits_long_clause_without_punctuation(qapp):
 
 
 def test_word_safe_cut_protects_decimal_number():
-    from realtime_voice_chat.speech_text import _word_safe_cut
+    from dsh_pet_voice_chat.speech_text import _word_safe_cut
 
     text = "价格是3.5元"
     cut = _word_safe_cut(text, 4)  # 切在 '3' 与 '.' 之间

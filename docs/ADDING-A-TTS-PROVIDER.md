@@ -13,7 +13,7 @@
 > **`pet/tts/` 目录里还有非注册表模块**：`pet/tts/weights_sync.py`（`WeightSyncedTts`）是语音对话
 > 本地 GPT-SoVITS 的权重同步代理（首播前把 `voice_chat_tts_model_gpt` / `voice_chat_tts_model_sovits`
 > 发到 `/set_gpt_weights` / `/set_sovits_weights`），**不是** `TtsProvider`，不要加进
-> `pet/tts/__init__.py` 的注册 import。语音对话的流式合成接口本身在 `realtime_voice_chat/tts.py`
+> `pet/tts/__init__.py` 的注册 import。语音对话的流式合成接口本身在 `dsh_pet_voice_chat/tts.py`
 > （`DoubaoCloudTts` / `GptSovitsLocalTts`，`open_stream` 流式 PCM 接口，GPT-SoVITS 用 `read1` 边到边播），
 > 与报时这里「合成落盘文件 `synth`」的接口是两条链路；报时后端的 `resolve_tts_backend` 见下文说明。
 

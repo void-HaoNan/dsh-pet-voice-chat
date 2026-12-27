@@ -995,7 +995,7 @@ def test_sound_cache_dir_falls_back_when_mkdir_fails(tmp_path, monkeypatch):
 
     monkeypatch.setattr(type(tmp_path), "mkdir", mkdir)
     result = click_sound._sound_cache_dir()
-    assert result == tmp_path / "tmp" / "dsh-pet" / "sounds_cache"
+    assert result == tmp_path / "tmp" / "dsh-pet-voice-chat" / "sounds_cache"
     click_sound._reset_caches_for_tests()
 
 

@@ -18,7 +18,7 @@
 场景卡时由语音工厂作为旧配置兼容回退读取。
 
 云密钥不进 config：走 ``pet.tts_secrets``（secret_ref ``voice_chat/doubao_key``，钥匙串
-service ``dsh-pet-standalone``）。输入框只做一次性投递，保存后立即清空、从不回显已存的
+service ``dsh-pet-voice-chat``）。输入框只做一次性投递，保存后立即清空、从不回显已存的
 密钥；行提示只说「已保存 / 还没设置 / 没能保存上」。
 
 本页按「行为 / 识别 / 合成」拆成三组行：``apply_behavior_to_config()`` 写开关/设备等
@@ -58,14 +58,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from realtime_voice_chat.language_options import (
+from dsh_pet_voice_chat.language_options import (
     asr_language_hint,
     asr_language_options,
     resolve_language_option,
     tts_language_hint,
     tts_language_options,
 )
-from realtime_voice_chat.service import VOICE_STYLE_SUFFIX
+from dsh_pet_voice_chat.service import VOICE_STYLE_SUFFIX
 
 from .. import tts_secrets
 from ..settings_widgets import (
@@ -109,7 +109,7 @@ CONTEXT_CHARS_RANGE = (1000, 50000)
 
 HW_RECOMMEND_ROW_KEY = "voice_chat_hw_recommend"
 INSTALL_GUIDE_NAME = "GPT-SOVITS-安装指引.md"
-logger = logging.getLogger("dsh-pet-standalone")
+logger = logging.getLogger("dsh-pet-voice-chat")
 
 ASR_BACKENDS = (
     ("doubao_cloud", "豆包云（免安装）"),
@@ -215,7 +215,7 @@ def clean_device_id(value) -> int:
 def input_devices() -> list[tuple[int, str]]:
     """winmm waveIn 设备清单；非 Windows/驱动异常时返回空表（只剩「系统默认」）。"""
     try:
-        from realtime_voice_chat.mic import MicSource
+        from dsh_pet_voice_chat.mic import MicSource
 
         return [(int(index), str(name)) for index, name in MicSource.devices()]
     except Exception:
@@ -637,7 +637,7 @@ class VoiceChatSettingsPage(QWidget):
                 "清空对话记忆",
                 "确定清空已保存的语音对话记忆吗？清空后无法恢复。"):
             return
-        from realtime_voice_chat.context import clear_history_file, context_file_path
+        from dsh_pet_voice_chat.context import clear_history_file, context_file_path
 
         path = context_file_path(self.config)
         if path is None:

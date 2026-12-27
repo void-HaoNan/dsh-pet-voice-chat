@@ -7,9 +7,9 @@ import time
 
 import pytest
 
-from realtime_voice_chat.service import VoiceChatService
-from realtime_voice_chat.trace import read_trace
-from realtime_voice_chat.tts import StreamFormat
+from dsh_pet_voice_chat.service import VoiceChatService
+from dsh_pet_voice_chat.trace import read_trace
+from dsh_pet_voice_chat.tts import StreamFormat
 
 pytestmark = pytest.mark.core
 

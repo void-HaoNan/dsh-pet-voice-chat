@@ -878,7 +878,7 @@ class TestClaudeHooksFormat:
 
         data = json.loads(settings.read_text(encoding="utf-8"))
         entries = data["hooks"]["PreToolUse"]
-        ours = [g for g in entries if g.get("x-dsh-pet") is True]
+        ours = [g for g in entries if g.get("x-dsh-pet-voice-chat") is True]
         theirs1 = [g for g in entries if "my-own-hook" in json.dumps(g)]
         theirs2 = [g for g in entries if "custom_claude_event_hook_run" in json.dumps(g)]
         assert len(ours) == 1  # 幂等
@@ -904,7 +904,7 @@ class TestClaudeHooksFormat:
 
         data = json.loads(settings.read_text(encoding="utf-8"))
         stop_entries = data["hooks"]["Stop"]
-        assert all(g.get("x-dsh-pet") is not True for g in stop_entries)
+        assert all(g.get("x-dsh-pet-voice-chat") is not True for g in stop_entries)
         assert any("user-cmd" in json.dumps(g) for g in stop_entries)
         assert any("user_claude_event_hook_cmd" in json.dumps(g) for g in stop_entries)
         # 我们独占的事件键整个移除
@@ -1910,7 +1910,7 @@ class TestUninstallBridgeWithoutPnpm:
             deps={agent_link.DSH_PLUGIN_NAME: f"link:{plugin}", "keep-me": "^1.0.0"},
             bundles=[agent_link.DSH_PLUGIN_NAME, "other-bundle"],
         )
-        linked = profile / "node_modules" / "@dsh-pet" / "bridge"
+        linked = profile / "node_modules" / "@dsh-pet-voice-chat" / "bridge"
         linked.mkdir(parents=True)
         monkeypatch.setattr(agent_link, "DSH_PROFILE_HOME", tmp_path)
         monkeypatch.setattr(agent_link, "_pnpm_command", lambda: None)

@@ -4,7 +4,7 @@
 
 ## 1. 代码许可（MIT）
 
-- 公开仓库 `realtime-voice-chat` 的原创代码以 **MIT License** 发布，全文见根目录 `LICENSE`。
+- 公开仓库 `dsh-pet-voice-chat` 的原创代码以 **MIT License** 发布，全文见根目录 `LICENSE`。
 - MIT 授予的是**代码**的使用、复制、修改、合并、发布、分发、再许可与销售权，前提是保留版权声明与许可声明。
 - 第三方组件、模型权重、字体/素材与角色动画资产各自适用其自身许可（见 `THIRD_PARTY_NOTICES.md` 与 `THIRD_PARTY_BUNDLE.md`），不因 MIT 而改变。
 - 私有直播插件 `dsh-pet-live` 为独立仓库、独立许可证（专有许可）；公开仓的 MIT 许可不授予该私有插件的任何权利，公开核心也不包含其实现或私钥。
@@ -13,7 +13,7 @@
 
 以下名称、图标与标识属于项目维护者或相应权利人的品牌资产，**MIT 许可不授予商标使用权**：
 
-- 项目名称与产品名：`realtime-voice-chat`、`dsh-pet`、`dsh-pet-standalone`（含各构建变体后缀）及其中文称谓；
+- 项目名称与产品名：`dsh-pet-voice-chat`（含各构建变体后缀）与中文名「实时语音桌宠」；旧称 `realtime-voice-chat`、`dsh-pet`、`dsh-pet-standalone` 同样保留为品牌资产；
 - 应用图标：`assets/icon.ico`（及由 `scripts/make_icon.py` 生成的图标文件）；
 - 角色形象与动画素材：`assets/characters/**`、`assets/characters_gif/**` 等（其中上游同人素材另有 CC BY-NC-SA 类非商业限制，见 `THIRD_PARTY_NOTICES.md` 第 2 节）；
 - 私有插件名称 `dsh-pet-live` 及其标识。

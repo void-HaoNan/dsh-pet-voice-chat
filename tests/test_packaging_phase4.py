@@ -29,7 +29,7 @@ ENTRIES = (
     REPO / "packaging" / "pet_entry.py",
     REPO / "packaging" / "pet_entry_no_chat.py",
 )
-ISS = REPO / "packaging" / "dsh-pet.iss"
+ISS = REPO / "packaging" / "dsh-pet-voice-chat.iss"
 PS1 = REPO / "scripts" / "build_onedir.ps1"
 SHELLS = {
     "linux": REPO / "scripts" / "build_linux.sh",
@@ -93,7 +93,7 @@ def test_iss_publisher_is_compliant_and_shortcuts_are_kept():
     live = _live_iss_text(text)
     assert "merzlin" not in live.lower(), "AppPublisher 不得再用旧名 merzlin"
     assert "AppPublisher={#MyAppPublisher}" in live
-    assert "realtime-voice-chat" in live
+    assert "dsh-pet-voice-chat" in live
     assert 'Name: "{autoprograms}\\{#MyAppShortName}"' in live
     assert 'Name: "{autodesktop}\\{#MyAppShortName}"' in live
     assert "Tasks: desktopicon" in live
@@ -197,8 +197,8 @@ class _FakePsutil:
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda p: p.name)
 def test_stop_terminates_same_exe_and_owned_services_only(entry, tmp_path):
     module = _load_entry(entry)
-    exe = str(tmp_path / "app" / "dsh-pet-standalone-webm-chat.exe")
-    config_dir = tmp_path / "config" / "dsh-pet-standalone-webm-chat"
+    exe = str(tmp_path / "app" / "dsh-pet-voice-chat-webm-chat.exe")
+    config_dir = tmp_path / "config" / "dsh-pet-voice-chat-webm-chat"
     config_dir.mkdir(parents=True)
     (config_dir / "voice-tts-service.json").write_text(
         json.dumps({"pid": 200, "owned": True}), encoding="utf-8")
@@ -237,7 +237,7 @@ def test_stop_terminates_same_exe_and_owned_services_only(entry, tmp_path):
     assert not external_asr.terminated, "非自有（owned=false）外部服务不得被终止"
     assert not self_proc.terminated
     assert now["t"] <= 1.05, "停止必须有界退出"
-    log = (tmp_path / "logs" / "dsh-pet-stop.log").read_text(encoding="utf-8")
+    log = (tmp_path / "logs" / "dsh-pet-voice-chat-stop.log").read_text(encoding="utf-8")
     assert "stopped=" in log and "failed=[]" in log
 
 
@@ -308,7 +308,7 @@ psutil.process_iter = lambda: []
 psutil.Process = lambda pid: _P()
 sys.modules["psutil"] = psutil
 
-sys.argv = ["dsh-pet-standalone", "--stop"]
+sys.argv = ["dsh-pet-voice-chat", "--stop"]
 exit_code = 0
 try:
     runpy.run_path(entry_path, run_name="__main__")
@@ -344,14 +344,14 @@ def test_stop_cli_runs_without_qt_or_normal_app(entry, tmp_path):
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda p: p.name)
 def test_uninstall_data_keep_leaves_dirs_and_writes_log(entry, tmp_path, monkeypatch):
     module = _load_entry(entry)
-    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-standalone-webm-chat")
+    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-voice-chat-webm-chat")
     monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform="win32"))
     base = tmp_path / "appdata"
-    variant = base / "dsh-pet-standalone-webm-chat"
+    variant = base / "dsh-pet-voice-chat-webm-chat"
     variant.mkdir(parents=True)
     (variant / "config.json").write_text("{}", encoding="utf-8")
     local = tmp_path / "localappdata"
-    shared = local / "dsh-pet-standalone" / "packs"
+    shared = local / "dsh-pet-voice-chat" / "packs"
     shared.mkdir(parents=True)
     log_dir = tmp_path / "logs"
 
@@ -362,25 +362,28 @@ def test_uninstall_data_keep_leaves_dirs_and_writes_log(entry, tmp_path, monkeyp
     assert code == 0
     assert (variant / "config.json").is_file()
     assert shared.is_dir()
-    log = (log_dir / "dsh-pet-uninstall-data.log").read_text(encoding="utf-8")
+    log = (log_dir / "dsh-pet-voice-chat-uninstall-data.log").read_text(encoding="utf-8")
     assert "action=keep" in log and "kept" in log
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda p: p.name)
 def test_uninstall_data_delete_removes_managed_dirs_only(entry, tmp_path, monkeypatch):
     module = _load_entry(entry)
-    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-standalone-webm-chat")
+    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-voice-chat-webm-chat")
     monkeypatch.setattr(module, "sys", types.SimpleNamespace(platform="win32"))
     base = tmp_path / "appdata"
-    variant = base / "dsh-pet-standalone-webm-chat"
+    variant = base / "dsh-pet-voice-chat-webm-chat"
     legacy = base / "dsh-pet-standalone"
+    shared_base = base / "dsh-pet-voice-chat"
     unrelated = base / "other-app"
-    for directory in (variant / "models", legacy / "sessions", unrelated):
+    for directory in (variant / "models", legacy / "sessions", shared_base, unrelated):
         directory.mkdir(parents=True)
     (variant / "config.json").write_text("{}", encoding="utf-8")
     local = tmp_path / "localappdata"
-    shared = local / "dsh-pet-standalone" / "plugins"
+    shared = local / "dsh-pet-voice-chat" / "plugins"
     shared.mkdir(parents=True)
+    legacy_local = local / "dsh-pet-standalone" / "models"
+    legacy_local.mkdir(parents=True)
     log_dir = tmp_path / "logs"
 
     code = module._run_uninstall_data(
@@ -390,18 +393,20 @@ def test_uninstall_data_delete_removes_managed_dirs_only(entry, tmp_path, monkey
     assert code == 0
     assert not variant.exists()
     assert not legacy.exists()
+    assert not shared_base.exists()
+    assert not (local / "dsh-pet-voice-chat").exists()
     assert not (local / "dsh-pet-standalone").exists()
     assert unrelated.is_dir(), "只删除本产品数据目录"
-    log = (log_dir / "dsh-pet-uninstall-data.log").read_text(encoding="utf-8")
+    log = (log_dir / "dsh-pet-voice-chat-uninstall-data.log").read_text(encoding="utf-8")
     assert "action=delete" in log and "deleted" in log
 
 
 @pytest.mark.parametrize("entry", ENTRIES, ids=lambda p: p.name)
 def test_uninstall_data_prompt_yes_keeps_no_deletes(entry, tmp_path, monkeypatch):
     module = _load_entry(entry)
-    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-standalone-webm-chat")
+    monkeypatch.setattr(module, "_app_dir_name", lambda: "dsh-pet-voice-chat-webm-chat")
     base = tmp_path / "appdata"
-    variant = base / "dsh-pet-standalone-webm-chat"
+    variant = base / "dsh-pet-voice-chat-webm-chat"
     variant.mkdir(parents=True)
     (variant / "config.json").write_text("{}", encoding="utf-8")
     seen = {}
@@ -435,7 +440,7 @@ def _make_bundle(tmp_path: Path, *, forbidden: bool = False,
     app_dir = tmp_path / "app"
     internal = app_dir / "_internal"
     internal.mkdir(parents=True)
-    exe = app_dir / "dsh-pet-standalone-webm-chat.exe"
+    exe = app_dir / "dsh-pet-voice-chat-webm-chat.exe"
     exe.write_bytes(b"MZ fake exe")
 
     docs = {

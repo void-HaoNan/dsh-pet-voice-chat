@@ -27,11 +27,11 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PET_DIR = REPO_ROOT / "pet"
-CORE_DIR = REPO_ROOT / "realtime_voice_chat"
+CORE_DIR = REPO_ROOT / "dsh_pet_voice_chat"
 REQUIREMENTS = REPO_ROOT / "requirements.txt"
 
 # 本仓库内的顶层包名（不参与依赖核对）。
-INTERNAL_MODULES = {"pet", "realtime_voice_chat", "packaging", "integrations"}
+INTERNAL_MODULES = {"pet", "dsh_pet_voice_chat", "packaging", "integrations"}
 
 # 由已声明依赖带进来的传递依赖：不是我们直接依赖的东西，但代码确实 import 了。
 # 值 = 说明它由谁带进来（换依赖时回来改这里）。
@@ -70,7 +70,7 @@ def _canonical(name: str) -> str:
 
 
 def _pet_third_party_imports() -> dict[str, set[str]]:
-    """pet/ 与 realtime_voice_chat/ 下所有顶层 import 名 → 引用它的文件（相对仓库根，便于读报错）。"""
+    """pet/ 与 dsh_pet_voice_chat/ 下所有顶层 import 名 → 引用它的文件（相对仓库根，便于读报错）。"""
     found: dict[str, set[str]] = {}
     paths = list(sorted(PET_DIR.rglob("*.py")))
     if CORE_DIR.exists():

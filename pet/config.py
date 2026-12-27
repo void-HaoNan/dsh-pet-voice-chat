@@ -558,6 +558,13 @@ def _default_base():
     return Path.home() / ".config"
 
 
+# 正式应用名（数据目录、自启值名、安装器短名共用）。
+APP_NAME = "dsh-pet-voice-chat"
+# 旧名：仅用于升级时一次性迁移旧数据目录、清理旧自启项与旧卸载目标，
+# 不再用于新建任何目录（改回旧名会让老用户读不到自己的配置与模型）。
+LEGACY_APP_DIR_NAMES = ("dsh-pet-standalone",)
+
+
 def _app_dir_name() -> str:
     """打包变体的独立数据目录名；源码运行时回退到共享目录。
 
@@ -570,16 +577,133 @@ def _app_dir_name() -> str:
 
         name = str(VARIANT).strip()
         if name:
-            return f"dsh-pet-standalone-{name}"
+            return f"{APP_NAME}-{name}"
     except Exception:
         pass
-    # 历史数据目录名沿用旧仓 dsh-pet-standalone（与仓库更名后的
-    # realtime-voice-chat 无关）：保留以免升级后读取不到用户的 config.json、
-    # 会话、语音缓存与自启注册表项。
-    return "dsh-pet-standalone"
+    return APP_NAME
 
 
 APP_DIR_NAME = _app_dir_name()
+
+
+def legacy_app_dir_names(app_dir_name: str | None = None) -> tuple[str, ...]:
+    """给定（可能是变体的）当前目录名，返回对应的旧名目录列表。
+
+    变体后缀原样带过去（``dsh-pet-voice-chat-webm-chat`` → 先找
+    ``dsh-pet-standalone-webm-chat``，再找各变体共用过的 ``dsh-pet-standalone``）。
+    """
+    current = app_dir_name or APP_DIR_NAME
+    if current.startswith(APP_NAME + "-"):
+        suffix = current[len(APP_NAME):]
+        return tuple(legacy + suffix for legacy in LEGACY_APP_DIR_NAMES) + LEGACY_APP_DIR_NAMES
+    return LEGACY_APP_DIR_NAMES
+
+
+def _local_appdata_base() -> Path | None:
+    if sys.platform != "win32":
+        return None
+    local = os.environ.get("LOCALAPPDATA")
+    return Path(local) if local else None
+
+
+def _create_dir_alias(link: Path, target: Path) -> None:
+    """在旧路径留一个指向新目录的目录联接/符号链接。
+
+    仍按旧名硬编码路径的外部插件（如私有直播插件读 LOCALAPPDATA/<旧名>/plugin-data）
+    因此无需改代码即可继续工作。失败不影响主流程（只是少一层兼容）。
+    """
+    if link.exists() or link.is_symlink():
+        return
+    try:
+        if sys.platform == "win32":
+            import subprocess
+
+            subprocess.run(
+                ["cmd", "/c", "mklink", "/J", str(link), str(target)],
+                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        else:
+            link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pass
+
+
+_LEGACY_STATE_FILES = ("memory.db", "memory.db-wal", "memory.db-shm")
+
+
+def _copy_legacy_state(legacy: Path, new_dir: Path, config_path: Path) -> None:
+    """整目录改名失败时的兜底：复制配置、会话、记忆库与顶层小型 JSON 状态。
+
+    不改名也能先让新目录可用（旧目录原样保留）；模型/插件等大目录仍靠
+    LOCALAPPDATA 的整目录迁移或重新安装补齐。
+    """
+    new_dir.mkdir(parents=True, exist_ok=True)
+    if not config_path.exists():
+        shutil.copy2(legacy / "config.json", config_path)
+    src_sessions = legacy / "sessions"
+    if src_sessions.is_dir():
+        shutil.copytree(src_sessions, new_dir / "sessions", dirs_exist_ok=True)
+    for name in _LEGACY_STATE_FILES:
+        src = legacy / name
+        if src.is_file():
+            try:
+                shutil.copy2(src, new_dir / name)
+            except OSError:
+                pass
+    for src in legacy.glob("*.json"):
+        try:
+            if src.is_file() and src.stat().st_size <= 2 * 1024 * 1024 and not (new_dir / src.name).exists():
+                shutil.copy2(src, new_dir / src.name)
+        except OSError:
+            pass
+
+
+def migrate_legacy_appdata_dirs(base=None, app_dir_name: str | None = None) -> bool:
+    """把旧名 APPDATA 数据目录（配置、会话、记忆）整目录迁移到新名并留旧名联接。
+
+    仅在「新目录不存在、旧目录存在」时动手；新目录已存在（已有新数据或本次启动
+    已创建）时什么都不做，绝不覆盖。返回是否发生了迁移。启动入口应在创建任何
+    新目录/门锁之前调用，否则新目录被提前创建会让整目录改名失败。
+    """
+    root = Path(base) if base is not None else _default_base()
+    current = app_dir_name or APP_DIR_NAME
+    new_dir = root / current
+    if new_dir.exists():
+        return False
+    for legacy_name in legacy_app_dir_names(current):
+        legacy = root / legacy_name
+        if not legacy.is_dir():
+            continue
+        try:
+            legacy.rename(new_dir)
+        except OSError:
+            return False
+        _create_dir_alias(legacy, new_dir)
+        return True
+    return False
+
+
+def migrate_legacy_local_dirs(app_dir_name: str | None = None, base=None) -> bool:
+    """把旧名 LOCALAPPDATA 目录（模型、插件）整目录迁移到新名并留旧名目录联接。"""
+    root = Path(base) if base is not None else _local_appdata_base()
+    if root is None:
+        return False
+    current = app_dir_name or APP_DIR_NAME
+    new_dir = root / current
+    if new_dir.exists():
+        return False
+    for legacy_name in legacy_app_dir_names(current):
+        legacy = root / legacy_name
+        if not legacy.is_dir():
+            continue
+        try:
+            legacy.rename(new_dir)
+        except OSError:
+            return False
+        _create_dir_alias(legacy, new_dir)
+        return True
+    return False
 
 
 def _float_or_default(value, default, minimum, maximum):
@@ -683,7 +807,7 @@ def _clean_voice_chat_choice(value, allowed, default: str) -> str:
 
 def _clean_voice_chat_language(value) -> str:
     """语言码：只保留中文/英文/日语；旧方言码与未知值回落中文。"""
-    from realtime_voice_chat.language_options import normalize_language_code
+    from dsh_pet_voice_chat.language_options import normalize_language_code
 
     return normalize_language_code(value, "zh")
 
@@ -914,6 +1038,8 @@ class Config:
         # 位置/大小/朝向等不再互相覆盖；不传时完全保持原行为。
         self.instance_id = (os.environ.get("DSH_PET_INSTANCE", "") if instance_id is None else instance_id).strip()
         self.path = self.dir / f"config-{self.instance_id}.json" if self.instance_id else self.dir / "config.json"
+        # 注：旧名目录的整目录迁移在启动入口（pet/app.py::main）里、创建任何新目录
+        # 之前完成；这里只做「新目录已存在时补复制配置/会话」的兜底。
         self._migrate_legacy_config(base)
         # 副槽"整表落种"（把主配置整份复制成 config-slot-N.json）已随规范 §五 退役：
         # 每宠键的真值只经 ``pet_profiles.write_profile_settings`` 落进档案，生成子宠
@@ -1224,24 +1350,33 @@ class Config:
         }
 
     def _migrate_legacy_config(self, base) -> None:
-        """旧版各变体共用 %APPDATA%/dsh-pet-standalone；升级后首次运行时
-        把该目录的 config.json 与 sessions/ 一次性复制到变体独立目录，
-        避免用户设置与聊天会话“消失”。仅在新目录尚不存在时执行。"""
+        """旧名数据目录（%APPDATA%/dsh-pet-standalone 及旧变体目录）升级后首次
+        运行时迁移到新名：整目录改名（配置、会话、记忆、缓存一并保留）并留旧名
+        目录联接；整目录改名失败时退回只复制 config.json 与 sessions/。
+        新目录已有内容时什么都不做，绝不覆盖用户新数据。"""
         if self.instance_id:
             return  # 多开实例不参与旧版迁移，避免把单开配置复制给每个实例
-        if APP_DIR_NAME == "dsh-pet-standalone" or self.path.exists():
+        if self.path.exists():
             return
-        legacy = base / "dsh-pet-standalone"
-        if not (legacy / "config.json").is_file():
+        for legacy_name in legacy_app_dir_names():
+            legacy = base / legacy_name
+            if not (legacy / "config.json").is_file():
+                continue
+            moved = False
+            if not self.dir.exists():
+                try:
+                    legacy.rename(self.dir)
+                    moved = True
+                except OSError:
+                    moved = False
+            if moved:
+                _create_dir_alias(legacy, self.dir)
+            else:
+                try:
+                    _copy_legacy_state(legacy, self.dir, self.path)
+                except OSError:
+                    pass
             return
-        try:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(legacy / "config.json", self.path)
-            src_sessions = legacy / "sessions"
-            if src_sessions.is_dir():
-                shutil.copytree(src_sessions, self.dir / "sessions", dirs_exist_ok=True)
-        except OSError:
-            pass
 
     def _backup_corrupt_config_once(self) -> None:
         """损坏配置备份去重：同一份内容已有备份就不再生成新时间戳副本。"""

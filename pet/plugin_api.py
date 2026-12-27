@@ -830,7 +830,7 @@ class PluginLogger:
 
     def __init__(self, plugin_id: str):
         self.plugin_id = plugin_id
-        self._logger = logging.getLogger(f"dsh-pet-standalone.plugin.{plugin_id}")
+        self._logger = logging.getLogger(f"dsh-pet-voice-chat.plugin.{plugin_id}")
 
     def _log(self, level: int, message, *args, **kwargs) -> None:
         try:
@@ -1309,7 +1309,7 @@ class PluginContext:
                     self._scheduler = _NullScheduler()
             else:
                 try:
-                    from realtime_voice_chat.scheduler import ThreadScheduler  # noqa: PLC0415
+                    from dsh_pet_voice_chat.scheduler import ThreadScheduler  # noqa: PLC0415
 
                     self._scheduler = ThreadScheduler()
                 except Exception:  # noqa: BLE001

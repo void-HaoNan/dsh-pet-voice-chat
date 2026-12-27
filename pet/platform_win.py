@@ -399,7 +399,7 @@ def _fg_fullscreen_probe() -> tuple[bool, str]:
     # 排除本进程与其他变体/多开的桌宠进程（置顶小窗，几何不会误判，
     # 但 SHQueryUserNotificationState 兜底需要进程名兜底排除）
     proc = info.get('process', '')
-    if info.get('pid') == os.getpid() or proc.lower().startswith('dsh-pet-'):
+    if info.get('pid') == os.getpid() or proc.lower().startswith('dsh-pet-voice-chat-'):
         return False, f"前台是桌宠自身 {proc}"
     # 已知覆盖层工具进程永不视为全屏（实测：PixPin 截屏覆盖层全屏无边框置顶，
     # 用户打字时其热键监听闪现覆盖层 → 误命中全屏 → 桌宠频闪）。

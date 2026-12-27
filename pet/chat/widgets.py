@@ -750,7 +750,7 @@ class MessageBubble(QFrame):
 
 
 #: 粘贴/拖拽进来的内存图落盘处（系统临时目录下；附件链只认路径，图必须先有路径）。
-_CLIPBOARD_IMAGE_DIR = "dsh-pet-chat-clipboard"
+_CLIPBOARD_IMAGE_DIR = "dsh-pet-voice-chat-clipboard"
 #: 剪贴板缓存的懒清扫阈值：超过一天没人引用的 paste-*.png 在下次落盘时清掉。
 _CLIPBOARD_IMAGE_MAX_AGE_S = 24 * 3600
 

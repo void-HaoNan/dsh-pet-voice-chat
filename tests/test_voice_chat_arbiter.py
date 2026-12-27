@@ -6,7 +6,7 @@
 """
 import pytest
 
-from realtime_voice_chat.arbiter import (
+from dsh_pet_voice_chat.arbiter import (
     MIC,
     ExternalItem,
     ExternalTurn,

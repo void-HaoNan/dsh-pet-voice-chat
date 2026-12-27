@@ -166,7 +166,7 @@ def test_real_backend_dedupes_and_enforces_trust(tmp_path):
         assert backend.recall("我喝什么咖啡", channel="chat", top_k=5)[0]["id"] == "seed_user"
     finally:
         backend.close()
-    assert (tmp_path / "dsh-pet-standalone" / "memory.db").exists()
+    assert (tmp_path / "dsh-pet-voice-chat" / "memory.db").exists()
 
 
 def test_real_backend_degrades_to_bm25_when_model_missing(tmp_path, monkeypatch):
