@@ -1044,6 +1044,24 @@ def test_wizard_does_not_activate_voice_chat_when_both_later(tmp_path, monkeypat
         _close(wizard)
 
 
+def test_enable_voice_chat_feature_also_enables_chat_dependency(tmp_path):
+    """向导「语音合成」页启用 voice_chat 时连硬依赖 chat 一起写（缺 chat 会 blocked）。"""
+    from pet.features import resolve_dependencies
+
+    cfg = Config(tmp_path)
+    fa.freeze_snapshot_for_tests([])
+    wizard, _ = _cloud_wizard(cfg)
+    try:
+        wizard._enable_feature_modules("voice_chat")
+        enabled = set((cfg.get("feature_activation") or {}).get("enabled") or [])
+        assert {"chat", "voice_chat"} <= enabled
+        resolved = resolve_dependencies(enabled)
+        assert "voice_chat" in resolved.active and resolved.blocked == {}
+    finally:
+        fa.reset_snapshot_for_tests()
+        _close(wizard)
+
+
 # ---------------------------------------------------------------- 卡片对称 / 不裁切 / 不拉长
 def test_voice_cards_symmetric_and_cards_selectable(tmp_path, monkeypatch):
     _install_fake_tts_secrets(monkeypatch)

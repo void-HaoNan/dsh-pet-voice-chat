@@ -328,6 +328,38 @@ class TestResolveDependencies:
         )
 
 
+class TestRequiredClosure:
+    """``required_closure``：显式启用入口补硬依赖用；不改 resolve_dependencies 语义。"""
+
+    def test_includes_self_then_hard_dependencies(self):
+        assert features.required_closure(["voice_chat"]) == ["voice_chat", "chat"]
+        assert features.required_closure(["file_interpret"]) == ["file_interpret", "chat"]
+        assert features.required_closure(["weather"]) == ["weather"]
+
+    def test_dedup_and_keep_order(self):
+        assert features.required_closure(["voice_chat", "chat"]) == ["voice_chat", "chat"]
+        assert features.required_closure(["voice_chat", "voice_chat"]) == ["voice_chat", "chat"]
+
+    def test_transitive_dependencies(self, monkeypatch):
+        chain = {
+            "chain_a": _chain_spec("chain_a", requires=("chain_b",)),
+            "chain_b": _chain_spec("chain_b", requires=("chain_c",)),
+            "chain_c": _chain_spec("chain_c"),
+        }
+        monkeypatch.setattr(features, "FEATURES", {**FEATURES, **chain})
+        assert features.required_closure(["chain_a"]) == ["chain_a", "chain_b", "chain_c"]
+
+    def test_unknown_and_non_string_ignored(self):
+        assert features.required_closure(["nope", 3, "", None]) == []
+        assert features.required_closure(["voice_chat", "nope"]) == ["voice_chat", "chat"]
+
+    def test_closure_activates_dependent_module(self):
+        # 入口承诺「开启后重启即生效」：闭包补齐后不能再被依赖求解 blocked
+        resolved = features.resolve_dependencies(features.required_closure(["voice_chat"]))
+        assert "voice_chat" in resolved.active
+        assert resolved.blocked == {}
+
+
 def test_voice_chat_feature_config_keys_match_config_defaults():
     """voice_chat 模块的配置键与 Config 默认值双向一致（漏登记/孤儿键立即红）。"""
     from pet.config import Config

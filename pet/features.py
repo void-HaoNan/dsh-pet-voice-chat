@@ -790,3 +790,30 @@ def resolve_dependencies(enabled: Iterable[str]) -> ResolvedFeatures:
 
     active = frozenset(feature_id for feature_id in requested if feature_id not in blocked)
     return ResolvedFeatures(active=active, blocked=blocked)
+
+
+def required_closure(feature_ids: Iterable[str]) -> list[str]:
+    """返回这些模块及其全部（传递）硬依赖，顺序为「先自身、后依赖」的广度优先。
+
+    只给「用户显式启用某个功能」的入口用（向导 / 语音对话域的「启用语音对话」开关）：
+    这些入口承诺「开启后重启即生效」，缺硬依赖会让模块被 ``resolve_dependencies``
+    判 blocked 而永不生效（实测：只开 voice_chat 不补 chat，重启后设置项仍不出现）。
+    ``resolve_dependencies`` 本身语义不变——纯解算，不替用户做选择；功能页卡片仍按
+    「只勾自己 + 显示依赖提示」的口径（见 tests/test_settings_features.py）。
+    未知 id / 非字符串忽略。
+    """
+    out: list[str] = []
+    seen: set[str] = set()
+    queue: list[str] = []
+    for feature_id in feature_ids:
+        if isinstance(feature_id, str) and feature_id in FEATURES and feature_id not in seen:
+            seen.add(feature_id)
+            queue.append(feature_id)
+    while queue:
+        feature_id = queue.pop(0)
+        out.append(feature_id)
+        for dep in FEATURES[feature_id].requires:
+            if dep in FEATURES and dep not in seen:
+                seen.add(dep)
+                queue.append(dep)
+    return out

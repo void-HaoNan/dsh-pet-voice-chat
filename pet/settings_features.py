@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton,
 
 from .feature_activation import apply_enabled, pending_enabled
 from .features import (CATEGORY_ORDER, FEATURES, all_features,
-                       resolve_dependencies)
+                       required_closure, resolve_dependencies)
 from .settings_widgets import SettingsSection, ToggleSwitch
 
 #: 「推荐套件」：一键勾上的模块（纯 UI 捷径，改的就是 pending 集）。
@@ -182,20 +182,35 @@ class FeaturesPage(QWidget):
         """当前内存里的「下次启动」启用集（未落盘）。"""
         return list(self._pending)
 
-    def set_pending_feature(self, feature_id: str, enabled: bool) -> None:
+    def set_pending_feature(self, feature_id: str, enabled: bool, *,
+                            with_requires: bool = False) -> None:
         """改一个模块的「下次启动」意图（功能页之外的启用入口用这一条）。
 
         「语音对话」域的重启开关是同一份 pending 集的第二个界面（2026-12-17）：
         两处必须共享同一真值，否则同一次保存里两个写者互相覆盖。改动只落在内存
         与卡片显示上，落盘仍由 :meth:`write_to_config` 在统一保存链里完成。
+
+        ``with_requires=True``（语音对话域的启用开关）：开启时连同硬依赖一起加入
+        pending（voice_chat → chat）——该入口的文案承诺「开启后重启生效」，缺依赖
+        会被 ``resolve_dependencies`` 判 blocked、重启后设置项仍不出现。关闭时只移除
+        自己，不动用户可能单独启用的依赖模块。
         """
         if feature_id not in FEATURES:
             return
-        if bool(enabled) == (feature_id in self._pending):
+        # with_requires 时即便自己已在 pending 里也不提前返回：老配置可能只有
+        # voice_chat 没有 chat（被依赖阻塞），再次触发启用要顺手把依赖补上。
+        if not with_requires and bool(enabled) == (feature_id in self._pending):
             return
         pending = [fid for fid in self._pending if fid != feature_id]
         if enabled:
-            pending.append(feature_id)
+            if with_requires:
+                for fid in required_closure([feature_id]):
+                    if fid not in pending:
+                        pending.append(fid)
+            else:
+                pending.append(feature_id)
+        if pending == self._pending:
+            return
         self._set_pending(pending)
 
     def feature_toggle(self, feature_id: str):

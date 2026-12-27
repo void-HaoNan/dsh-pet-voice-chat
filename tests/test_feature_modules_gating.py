@@ -2055,6 +2055,64 @@ def test_voice_chat_activate_toggle_stages_activation_without_config_keys(tmp_pa
         app.processEvents()
 
 
+def test_voice_chat_activate_toggle_also_enables_chat_dependency(tmp_path, monkeypatch):
+    """语音对话域开关开启时连同硬依赖 chat 一起加入 pending（重启后才会真的生效）。
+
+    只写 voice_chat 不写 chat：``resolve_dependencies`` 判 blocked，重启后设置项仍不
+    出现（v0.1.0 干净安装实测）。关闭时只移除 voice_chat，不动 chat。
+    """
+    import pet.modern_settings_dialog as settings_mod
+    from pet.config import Config
+    from pet.feature_activation import pending_enabled
+    from pet.modern_settings_dialog import SettingRow
+
+    _freeze_all_but("voice_chat")
+    app = _qapp()
+    monkeypatch.setattr(settings_mod.autostart_mod, "is_enabled", lambda: False)
+    cfg = Config(tmp_path)
+    cfg.set("feature_activation", {"version": 1, "enabled": []})
+    assert cfg.save()
+    dlg = settings_mod.ModernSettingsDialog(cfg, include_ai=True)
+    try:
+        row = dlg.findChild(SettingRow, "settingRow_voice_chat_activate")
+        assert row is not None
+        row.control.setChecked(True)
+        assert dlg._write_config()
+        enabled = dlg.config.data["feature_activation"]["enabled"]
+        assert "voice_chat" in enabled and "chat" in enabled
+        assert set(pending_enabled(dlg.config)) >= {"voice_chat", "chat"}
+        # 再拨回去：只移除 voice_chat，chat 保留
+        row.control.setChecked(False)
+        assert dlg._write_config()
+        enabled = dlg.config.data["feature_activation"]["enabled"]
+        assert "voice_chat" not in enabled and "chat" in enabled
+    finally:
+        dlg.close()
+        app.processEvents()
+
+
+def test_voice_chat_activate_row_hints_missing_chat_for_legacy_blocked_config(tmp_path, monkeypatch):
+    """老配置只有 voice_chat 没 chat（blocked）：说明文字如实指出还缺「AI 对话」。"""
+    import pet.modern_settings_dialog as settings_mod
+    from pet.config import Config
+    from pet.modern_settings_dialog import SettingRow
+
+    _freeze_all_but("voice_chat")
+    app = _qapp()
+    monkeypatch.setattr(settings_mod.autostart_mod, "is_enabled", lambda: False)
+    cfg = Config(tmp_path)
+    cfg.set("feature_activation", {"version": 1, "enabled": ["voice_chat"]})
+    assert cfg.save()
+    dlg = settings_mod.ModernSettingsDialog(cfg, include_ai=True)
+    try:
+        row = dlg.findChild(SettingRow, "settingRow_voice_chat_activate")
+        assert row is not None
+        assert "AI 对话" in row.hint_label.text()
+    finally:
+        dlg.close()
+        app.processEvents()
+
+
 # ---------------------------------------------------------------- 归属守卫（可维护性合同）
 def test_every_action_and_key_has_single_owner():
     """菜单动作与配置键的归属必须唯一——同一入口归两个模块是门控漂移的开始。"""

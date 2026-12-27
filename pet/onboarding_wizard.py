@@ -2506,12 +2506,15 @@ class OnboardingWizard(QDialog):
     def _enable_feature_modules(self, *module_ids: str) -> None:
         try:
             from . import feature_activation
+            from .features import required_closure
 
             current = list(feature_activation.pending_enabled(self.config))
             changed = False
-            for fid in module_ids:
-                fid = str(fid or "").strip()
-                if fid and fid not in current:
+            # 连硬依赖一起启用：向导「语音合成」页只传 voice_chat，而 voice_chat 硬依赖
+            # chat——不补的话重启后被依赖求解 blocked，语音对话设置项永远不出现。
+            requested = [str(fid or "").strip() for fid in module_ids]
+            for fid in required_closure(requested):
+                if fid not in current:
                     current.append(fid)
                     changed = True
             if changed:

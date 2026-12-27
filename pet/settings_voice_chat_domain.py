@@ -64,6 +64,7 @@ from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 from .asr_status_banner import LocalAsrStatusBanner
 from .feature_activation import is_active, pending_enabled
+from .features import FEATURES
 from .settings_widgets import SettingRow, SettingsSection, ToggleSwitch, lock_label_height
 from .voice_component_ui import VoiceComponentStatus
 
@@ -577,9 +578,19 @@ class VoiceChatDomain(QWidget):
             self.activate_toggle = ToggleSwitch(self)
             # 初值取**盘上的「下次启动」集**（不是本次运行快照）：设置进程必须反映待
             # 生效状态；已勾但还没重启时开关就是开的，说明文字也照实写「重启后生效」。
-            self.activate_toggle.setChecked(FEATURE_ID in pending_enabled(dialog.config))
+            pending = pending_enabled(dialog.config)
+            self.activate_toggle.setChecked(FEATURE_ID in pending)
+            # 硬依赖（chat）没启用时 voice_chat 会被 resolve_dependencies 判 blocked：
+            # 开关虽是开的，重启后设置项也不会出现——说明文字必须如实说出缺谁，不能
+            # 只说「重启后生效」（v0.1.0 实测踩过：只开 voice_chat 永远不生效）。
+            missing = [dep for dep in FEATURES[FEATURE_ID].requires if dep not in pending] \
+                if FEATURE_ID in pending else []
+            hint = ACTIVATE_HINT
+            if missing:
+                names = "、".join(f"「{FEATURES[dep].name}」" for dep in missing if dep in FEATURES)
+                hint = f"还需要在「功能」页启用{names}才能生效；保存后重启桌宠。"
             self.activate_row = SettingRow(
-                ACTIVATE_ROW_KEY, ACTIVATE_LABEL, ACTIVATE_HINT, self.activate_toggle
+                ACTIVATE_ROW_KEY, ACTIVATE_LABEL, hint, self.activate_toggle
             )
             layout.addWidget(SettingsSection(SECTION_TITLE, [self.activate_row], self))
             # 只开「语音报时」时：合成配置与报时共用，仍需在这里可配。
@@ -596,11 +607,26 @@ class VoiceChatDomain(QWidget):
         if page is None or self.activate_toggle is None:
             return
         self.activate_toggle.setChecked(FEATURE_ID in page.pending())
-        self.activate_toggle.toggled.connect(
-            lambda checked: page.set_pending_feature(FEATURE_ID, checked))
+        syncing = {"on": False}
+
+        def _on_domain_toggled(checked: bool) -> None:
+            # 本域开关是「启用语音对话」的完整承诺（开启后重启即生效）：连硬依赖
+            # （chat）一起加入 pending；功能页卡片仍按「只勾自己 + 依赖提示」口径。
+            if syncing["on"]:
+                return
+            page.set_pending_feature(FEATURE_ID, checked, with_requires=True)
+
+        def _on_card_toggled(checked: bool) -> None:
+            syncing["on"] = True
+            try:
+                self.activate_toggle.setChecked(checked)
+            finally:
+                syncing["on"] = False
+
+        self.activate_toggle.toggled.connect(_on_domain_toggled)
         card_toggle = page.feature_toggle(FEATURE_ID)
         if card_toggle is not None:
-            card_toggle.toggled.connect(self.activate_toggle.setChecked)
+            card_toggle.toggled.connect(_on_card_toggled)
 
     def _sync_status_banner(self, backend) -> None:
         """本地合成服务状态条只在 gpt_sovits 后端显示（切换即时生效）。"""
