@@ -452,32 +452,33 @@ def _build_text() -> str:
     return BUILD_SCRIPT.read_text(encoding="utf-8")
 
 
-def _enclosing_gate_block(text: str) -> str:
-    """取调用本门的那段 ``if (-not $isGif) { ... }`` 语句原文。"""
-    call = text.index("check_frameseq_bundle")
-    start = text.rindex("if (-not $isGif) {", 0, call)
-    end = text.index("}", call)
-    return text[start:end + 1]
-
-
 class TestBuildScriptWiring:
-    def test_gate_runs_before_pyinstaller(self):
-        text = _build_text()
-        assert text.index("check_frameseq_bundle") < text.index("python -m PyInstaller")
+    """正式包不随包 frameseq（2026-12-27）：构建脚本改为「暂存不含 frameseq 的素材树」。
 
-    def test_non_gif_branch_calls_gate_and_aborts_on_failure(self):
-        block = _enclosing_gate_block(_build_text())
-        assert "check_frameseq_bundle" in block
-        assert "$LASTEXITCODE" in block, "门非零必须中止构建"
-        assert "throw" in block
+    背景：帧序列（lossless webp ~1.4 GB）改为设置页按 ``packs-index.json`` 分件下载的
+    角色动画素材包，不再进安装包（否则产物 1.9 GB）。``check_frameseq_bundle.py``
+    脚本本身保留（打角色包前仍可用它校验素材源），但构建脚本不再调用它。
+    """
 
-    def test_gif_branch_skips_gate(self):
+    def test_build_does_not_bundle_frameseq(self):
         text = _build_text()
-        # 脚本调用点只有一个，且它在 `if (-not $isGif)` 里 → GIF 变体天然跳过
-        assert text.count("check_frameseq_bundle.py") == 1
-        assert _enclosing_gate_block(text).startswith("if (-not $isGif) {")
-        call = text.index("check_frameseq_bundle")
-        assert text[call - 800:call].count("GIF") >= 1, "注释要说明 GIF 变体为何跳过"
+        assert "/XD frameseq" in text, "暂存素材时必须排除 frameseq 目录"
+        assert "bundle-assets" in text, "暂存树路径（build\\bundle-assets\\characters）"
+        assert "check_frameseq_bundle" not in text, (
+            "frameseq 不随包后构建不再跑素材硬门（它要求素材源先生成帧序列）"
+        )
+
+    def test_add_data_uses_staged_characters_without_frameseq(self):
+        text = _build_text()
+        assert "$stageAssets;assets/characters" in text, "--add-data 必须指向暂存树"
+        assert "assets/characters;assets/characters" not in text, (
+            "不能再把源树整棵交给 --add-data（会把 frameseq 一起拷进产物）"
+        )
+
+    def test_staging_guards_against_frameseq_leak(self):
+        text = _build_text()
+        assert "frameseq leaked" in text, "暂存后要复核 frameseq 没有漏进去"
+        assert "robocopy" in text.lower()
 
 
 # --------------------------------------------------------------------------- 三端 shell 接线

@@ -1,0 +1,8 @@
+# 构建期工具（不参与运行时；CI 在干净环境里与 requirements.txt 一起安装）。
+#
+# 版本钉死：发布产物只由「requirements.txt + 本文件」这一组合构建；升级
+# PyInstaller 需重跑全部产物门禁（verify_bundle_runtime / audit_dist /
+# release_gate / verify_installer）并更新本文件。
+#
+# pefile 由 PyInstaller 传递安装，scripts/slim_bundle.py 的依赖闭包校验直接 import 它。
+pyinstaller==6.22.3

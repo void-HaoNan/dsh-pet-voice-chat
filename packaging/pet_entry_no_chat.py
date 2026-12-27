@@ -34,7 +34,8 @@ def _app_dir_name() -> str:
         from build_variant import VARIANT
 
         name = str(VARIANT).strip()
-        if name:
+        # 同 pet_entry.py：release 变体与源码运行共用 `dsh-pet-voice-chat`
+        if name and name != "release":
             return f"dsh-pet-voice-chat-{name}"
     except Exception:
         pass
@@ -266,6 +267,8 @@ def _run_stop(argv=None, *, env=None, timeout=None, target_exe=None, config_dir=
 _APP_NAME = "dsh-pet-voice-chat"
 # 旧名：仅用于升级/卸载时找到旧数据目录（含迁移失败退回复制的场景），不再新建。
 _LEGACY_APP_DIR_NAMES = ("dsh-pet-standalone",)
+# 旧变体安装包（正式发行收口前）留下的数据目录名：正式版卸载时一并清理。
+_LEGACY_VARIANT_DIR_NAMES = ("dsh-pet-voice-chat-webm-chat", "dsh-pet-standalone-webm-chat")
 
 
 def _legacy_dir_names(name: str) -> list[str]:
@@ -279,6 +282,8 @@ def _uninstall_data_targets(env=None, base=None) -> list[Path]:
     name = _app_dir_name()
     targets = [root / name]
     candidates = [*_legacy_dir_names(name)]
+    if name == _APP_NAME:
+        candidates.extend(_LEGACY_VARIANT_DIR_NAMES)
     if name != _APP_NAME:
         candidates.extend([_APP_NAME, *_LEGACY_APP_DIR_NAMES])
     for dir_name in candidates:
@@ -288,7 +293,10 @@ def _uninstall_data_targets(env=None, base=None) -> list[Path]:
     if sys.platform == "win32":
         local = environ.get("LOCALAPPDATA") or ""
         if local:
-            for dir_name in (_APP_NAME, *_LEGACY_APP_DIR_NAMES):
+            shared_names = (_APP_NAME, *_LEGACY_APP_DIR_NAMES)
+            if name == _APP_NAME:
+                shared_names = shared_names + _LEGACY_VARIANT_DIR_NAMES
+            for dir_name in shared_names:
                 shared = Path(local) / dir_name
                 if shared.is_dir() and shared not in targets:
                     targets.append(shared)
@@ -371,6 +379,9 @@ def _run_uninstall_data(argv=None, *, env=None, prompt=None, log_dir=None,
         keep = False
     elif "--keep-data" in argv:
         keep = True
+    elif str((os.environ if env is None else env).get("DSH_PET_UNINSTALL_SILENT", "")).strip() == "1":
+        # 静默卸载（CI 安装器冒烟 / 无人值守）：无交互，默认保留用户数据
+        keep = True
     else:
         keep = _prompt_keep_data(targets, prompt=prompt)
     lines: list[str] = [f"action={'keep' if keep else 'delete'}"]
@@ -397,6 +408,13 @@ if "--uninstall-cleanup" in sys.argv:
     from pet.uninstall_cleanup import main as uninstall_cleanup_main
 
     sys.exit(uninstall_cleanup_main())
+
+if "--self-check" in sys.argv:
+    # 冻结包自检（CI 门禁）：在 import pet.app 之前分流，只验证关键运行时 import、
+    # 随包资源与 ffmpeg，不启动 Qt/托盘、不写用户数据目录；结果写 JSON。
+    from frozen_selfcheck import run_self_check
+
+    sys.exit(run_self_check())
 
 if "--settings" in sys.argv:
     # 同 pet_entry.py：--settings 必须在 import pet.app 之前分流到独立设置进程。

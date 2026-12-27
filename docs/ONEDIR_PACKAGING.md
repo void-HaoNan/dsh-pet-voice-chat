@@ -2,14 +2,22 @@
 
 ## 1. 构建产物与平台
 
+- **正式发行只做 Windows 10/11 x64 单平台**（决策与依赖策略见 `docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md`）：CI 只构建 `release` 变体，产出 `dsh-pet-voice-chat-setup.exe`（Inno Setup 安装器）与 `dsh-pet-voice-chat-portable.zip`（便携包）。`webm-chat` / `webm` / `gif-chat` / `gif` 变体保留脚本供内部调试，不再进正式发行。
+- `release` 变体 = 原 `webm-chat` 能力集（WebM 素材 + AI 聊天），但构建名统一为正式名 `dsh-pet-voice-chat`：exe 名、数据目录 `%APPDATA%\dsh-pet-voice-chat`、自启值名、日志名、安装器名同源；正式版首次启动会接管旧 webm-chat 安装包留下的 `%APPDATA%\dsh-pet-voice-chat-webm-chat` 数据目录。
 - 核心 onedir 由 PyInstaller 自带 CPython 运行时与依赖，不依赖系统 Python；语音 ML 运行时（faster-whisper / qwen-asr / torch / transformers 等）不随核心包分发，`requirements-voice-packs.txt` 仅用于开发环境与本地引擎调试。
+- **角色帧序列（frameseq）不随包**：帧序列是 106 段 webm 逐帧解码的无损 WebP（~2 万帧、1.4 GB），改由设置页按 `packs-index.json` 的 core/extra 分件下载；安装包只带源 webm 视频（~54 MB，未装素材包时回退播放）。`build_onedir.ps1` 用 `robocopy /XD frameseq` 暂存 `assets\characters`（暂存树 `build\bundle-assets\characters`），构建不再调用 `check_frameseq_bundle.py`（该脚本保留给打角色包时校验素材源）。产物总大小上限 `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`。
 - 本地语音模型（faster-whisper / Qwen3）与 GPT-SoVITS 整合包由用户在首次向导或「模型与 API」的组件状态卡确认后从外部源（hf-mirror / huggingface）下载，存用户数据目录。
-- 三端构建脚本：`scripts/build_onedir.ps1`（Windows）、`scripts/build_linux.sh`、`scripts/build_macos.sh`；chat 变体与 no-chat 变体（no-chat 用 `--exclude-module pet.chat`）。webm 变体安装器 AppId 为 `{ED2590E4-A968-4E8D-B7C4-75DFE012D0E9}`（与 chat 变体不同，不能共用）。
+- 构建脚本：`scripts/build_onedir.ps1`（Windows，默认 `-Variant release`；`webm-chat` / `webm` / `gif-chat` / `gif` 为内部变体）；`scripts/build_linux.sh`、`scripts/build_macos.sh` 为历史保留脚本，不参与发行。chat 变体与 no-chat 变体（no-chat 用 `--exclude-module pet.chat`）。旧 webm 变体安装器 AppId 为 `{ED2590E4-A968-4E8D-B7C4-75DFE012D0E9}`（与正式安装器 `{3424d6cc-af3c-4383-8797-ab520b923aa6}` 不同，不能共用）。
+- 正式发行编排：`scripts/build_release.ps1`（onedir release 构建 → 签 exe → portable zip → ISCC 安装器 → 签安装器 → `scripts/verify_installer.ps1` 安装/自检/静默卸载冒烟 → `scripts/gen_update_manifest.py --write/--check` 生成并校验 `update.json` 与 `SHA256SUMS.txt`）；CI 入口 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 Release 并把 `update.json` 提交回 main；手动 dispatch 只构建不发布），PR 门禁为 `.github/workflows/pr-test.yml`（ruff + `scripts/ci_shards.py` 分片）。
+- 版本与签名：版本唯一来源 `pet/__init__.py::__version__`，发布 tag 必须等于 `v<version>`；`scripts/gen_version_info.py` 生成 PyInstaller `--version-file`（`FileVersion` / `ProductVersion` / 中文产品名）；`scripts/sign_windows.ps1` 在提供 `DSH_SIGN_PFX_BASE64` / `DSH_SIGN_PFX_PASSWORD` 时签名并校验，否则打印跳过、产出未签名包（P0 不阻塞）。
+- 冻结自检：`<exe> --self-check [--self-check-out report.json]`（`packaging/frozen_selfcheck.py`）在冻结进程内验证关键运行时 import、随包资源与 ffmpeg，安装器冒烟与 CI 都调用它。
 - 产物校验命令：
   - `python scripts/verify_bundle_runtime.py --environment`（构建环境依赖检查）
   - `python scripts/verify_bundle_runtime.py --app-dir <onedir>`（产物模块/资源/ML 禁入/合规文件门禁）
   - `python scripts/audit_dist.py --environment` / `--app-dir <dist>`（发布前审计）
-  - `python scripts/release_gate.py --environment`
+  - `python scripts/release_gate.py --environment` / `--app-dir <dist> --smoke`（发布门禁 + 启动/停止冒烟）
+  - `python scripts/gen_update_manifest.py --check`（`update.json` 与产物一致性）
+  - `powershell -File scripts/verify_installer.ps1`（安装器静默安装 → `--self-check` → 静默卸载保留数据）
 
 ### 1.1 必须显式 hidden-import 的模块
 
@@ -28,9 +36,10 @@
 
 ### 1.3 Windows 安装器
 
-- `packaging/dsh-pet-voice-chat.iss`（Inno Setup）读取 `PRIVACY.md` / `THIRD_PARTY_BUNDLE.md` 作为许可/隐私页，版本号唯一来源 `pet/__init__.py`（`MyAppVersion` 由构建脚本传入，不能写死第二处）。
-- 安装器支持 `--stop` / `--uninstall-cleanup` / `--uninstall-data`（卸载时询问保留配置/记忆/模型）/ `--settings`（在 `import pet.app` 前分流）；应用开机自启不依赖 `start /D`。
-- 入口脚本：`packaging/pet_entry.py`（chat 变体）与 `packaging/pet_entry_no_chat.py`（no-chat 变体）。
+- `packaging/dsh-pet-voice-chat.iss`（Inno Setup）读取 `PRIVACY.md` / `THIRD_PARTY_BUNDLE.md` 作为许可/隐私页，版本号唯一来源 `pet/__init__.py`（`MyAppVersion` 由 `build_release.ps1` 以 `/DMyAppVersion=<version>` 注入，不能写死第二处）；默认 `MyAppShortName=MyAppExeName=dsh-pet-voice-chat`、输出 `dsh-pet-voice-chat-setup.exe`、`[Run]` 带 `skipifsilent`（静默安装/在线更新不自动拉起应用）。
+- 中文语言文件随仓放在 `packaging/ChineseSimplified.isl`（取自官方 issrc 仓库，Inno Setup License），`.iss` 用 `{#SourcePath}\ChineseSimplified.isl` 引用：Inno Setup 官方安装包**不自带**中文 `.isl`，写 `compiler:Languages\ChineseSimplified.isl` 会在干净构建机 / CI 上编译失败。
+- 安装器支持 `--stop` / `--uninstall-cleanup` / `--uninstall-data`（卸载时询问保留配置/记忆/模型；`DSH_PET_UNINSTALL_SILENT=1` 时无交互默认保留，供 CI 冒烟与 `/VERYSILENT` 卸载）/ `--settings`（在 `import pet.app` 前分流）；应用开机自启不依赖 `start /D`。
+- 入口脚本：`packaging/pet_entry.py`（chat 变体与正式 `release` 变体）与 `packaging/pet_entry_no_chat.py`（no-chat 变体）；`--self-check` 与 `--settings` / `--ocr-worker` / `--local-asr-service` 一样在 `import pet.app` 之前分流。
 
 ### 1.4 本地语音组件（运行时下载，不随包）
 
@@ -56,12 +65,12 @@
 ### 2.2 分发与合规边界
 
 - 公开核心 MIT；私有直播插件 `dsh-pet-live` 独立仓库维护，7 天试用 + 一次性买断仅约束插件能力，不改变核心开源许可。
-- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持三端一致；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
+- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持口径一致：`update.json` 由 `scripts/gen_update_manifest.py` 从真实产物生成（含 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`），tag 推送时随 Release 附件上传并提交回 main（更新器从 jsDelivr `@main/update.json` 拉取）；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
 - 隐私/商标/第三方许可细节见根目录 `PRIVACY.md`、`TRADEMARK.md`、`THIRD_PARTY_BUNDLE.md`、`THIRD_PARTY_NOTICES.md`。
 
 ### 2.3 常见故障
 
-- 产物缺模块（退出码 4）：检查三端 `--hidden-import` 与 `BUNDLED_APP_MODULES` 是否同步，及当前变体是否包含 `pet.chat`。
+- 产物缺模块（退出码 4）：检查构建脚本 `--hidden-import` 与 `BUNDLED_APP_MODULES` 是否同步，及当前变体是否包含 `pet.chat`；安装版可用 `<exe> --self-check` 查看冻结进程内的 import / 资源 / ffmpeg 明细。
 - 合规/资源失败（退出码 6）：检查合规文件是否非空、`resources/memory_models` 是否完整、`integrations/dsh-pet-bridge/package.json` 是否零依赖。
 - ML 模块混入（退出码 7）：检查是否误装 `requirements-voice-packs.txt` 到构建环境，或添加了多余 `--collect-all`。
 - 插件显示无效/签名失败：确认 `manifest.integrity.algorithm` 为 `ed25519`、包含 `signature`、发布包由匹配私钥签名且目录文件未被改动；索引条目需提供 `package.sha256` 与可下载的 zip 包。

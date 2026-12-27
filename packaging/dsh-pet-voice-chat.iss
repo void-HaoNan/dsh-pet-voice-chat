@@ -1,8 +1,9 @@
 ; -*- mode: ini -*-
 ; Generic dsh-pet-voice-chat onedir installer (Inno Setup 6)
 ;
-; Compile (defaults build the webm-chat variant):
-;   E:\tools\InnoSetup6\ISCC.exe packaging\dsh-pet-voice-chat.iss
+; Compile (defaults build the official release variant, name `dsh-pet-voice-chat`):
+;   E:\tools\InnoSetup6\ISCC.exe /DMyAppVersion=<version> packaging\dsh-pet-voice-chat.iss
+;   (or run scripts\build_release.ps1 which injects the version from pet/__init__.py)
 ;
 ; Other variants (override defines on the command line):
 ;   E:\tools\InnoSetup6\ISCC.exe /DMyAppShortName=dsh-pet-voice-chat-webm `
@@ -14,13 +15,13 @@
 ; Output: dist-onedir\<shortname>-setup.exe
 
 #ifndef MyAppShortName
-#define MyAppShortName "dsh-pet-voice-chat-webm-chat"
+#define MyAppShortName "dsh-pet-voice-chat"
 #endif
 #ifndef MyAppExeName
-#define MyAppExeName "dsh-pet-voice-chat-webm-chat.exe"
+#define MyAppExeName "dsh-pet-voice-chat.exe"
 #endif
 #ifndef MyAppDir
-#define MyAppDir "..\dist-onedir\dsh-pet-voice-chat-webm-chat"
+#define MyAppDir "..\dist-onedir\dsh-pet-voice-chat"
 #endif
 #ifndef MyAppId
 ; NOTE: value must include the double-brace escaping required by AppId ({{GUID})
@@ -67,7 +68,11 @@ RestartApplications=no
 UninstallDisplayName={#MyAppDisplay}
 
 [Languages]
-Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; 中文翻译随仓放在 packaging\ChineseSimplified.isl（取自官方 issrc 仓库
+; Files/Languages/ChineseSimplified.isl，Inno Setup License）。Inno Setup 官方
+; 安装包**不自带**中文 .isl——只写 compiler:Languages\ChineseSimplified.isl 会在
+; 干净构建机 / CI（choco 装的标准 Inno）上直接编译失败。
+Name: "chinesesimp"; MessagesFile: "{#SourcePath}\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
@@ -86,7 +91,8 @@ Name: "{autoprograms}\{#MyAppShortName} Stop"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppShortName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; Flags: nowait postinstall
+; skipifsilent：静默安装（/VERYSILENT，CI 安装器冒烟与在线更新）不自动拉起应用
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppShortName}}"; Flags: nowait postinstall skipifsilent
 
 ; 注：这里刻意没有 [UninstallDelete]。
 ; 旧版有一条 `Type: filesandordirs; Name: "{app}\_MEI*"`，是按名字通配删除——

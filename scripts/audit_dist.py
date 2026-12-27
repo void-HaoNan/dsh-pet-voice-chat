@@ -10,7 +10,7 @@
 审核只读取本地文件，不运行 PyInstaller / Inno Setup、不启动应用、不联网。
 检查项按清单逐条输出：
 
-- 可执行入口与产物总大小（默认上限 350 MiB）；
+- 可执行入口与产物总大小（默认上限 700 MiB，不含按需下载的角色帧序列素材包）；
 - 必需文件（记忆语义模型、本地 OCR 模型与配置、桥接插件清单、
   应用图标、合规文档）；
 - 禁用文件/模块（核心包不得携带 torch / transformers / faster_whisper /
@@ -40,7 +40,11 @@ if str(_HERE) not in sys.path:
 import verify_bundle_runtime as runtime_gate  # noqa: E402
 
 SCHEMA_VERSION = 1
-MAX_BUNDLE_BYTES = 350 * 1024 * 1024
+#: 产物总大小上限。2026-12-27 由 350 MiB 调到 700 MiB：① release 包不再随包角色帧序列
+#: （frameseq，lossless webp ~1.4 GB，改由设置页按 packs-index.json 分件下载），
+#: 只带源 webm 视频；② 不含帧序列的基础产物（ffmpeg/cv2/PySide6/OCR+记忆模型/
+#: onnxruntime/webm 素材）实测 ~524 MiB，旧 350 MiB 上限在 lossless 帧序列时代已不可能通过。
+MAX_BUNDLE_BYTES = 700 * 1024 * 1024
 
 REQUIRED_DOCS = (
     "LICENSE",

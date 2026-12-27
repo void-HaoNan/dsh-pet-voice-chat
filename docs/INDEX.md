@@ -24,6 +24,7 @@
 | [DESIGN-SPEC.html](DESIGN-SPEC.html) | **UI 设计规范**：深浅色 token、字号/间距/圆角/控件/动效，以及首次向导、气泡、设置窗口的交互与版式基线。代码侧 token 源为 `pet/ui_tokens.py` 与 `pet/settings_theme_qss.py`。 | 改任何界面/视觉/动效前。 |
 | [SETTINGS-CHANGE-GATES.md](SETTINGS-CHANGE-GATES.md) | 设置准入、侧栏域职责边界、配置键规则、行与浮层布局口径、测试入口与准出。 | 新增/移动/修改任何设置行、配置键或功能模块前。 |
 | [ONEDIR_PACKAGING.md](ONEDIR_PACKAGING.md) | 三端 onedir、资源与合规随包、hidden-import 与产物门禁、本地语音组件分发、应用/插件更新、安装器与发布命令。 | 改构建脚本、打包、更新器、发布/合规前。 |
+| [PACKAGING_AND_DEPENDENCY_STRATEGY.md](PACKAGING_AND_DEPENDENCY_STRATEGY.md) | Windows 单平台发行策略（单变体收口、CI 流水线、签名、更新清单、发布门禁）与外部依赖安装策略（分层、统一组件清单、语音运行时包、校验/续传/卸载）。 | 制定/实施打包与外部组件下载安装方案前。 |
 | [ADDING-A-TTS-PROVIDER.md](ADDING-A-TTS-PROVIDER.md) | 新增 TTS provider（`pet/tts` 注册表与语音对话流式 provider）。 | 接入新 TTS 或排查 TTS 后端时。 |
 | [AGENT_LINK_PROTOCOL.md](AGENT_LINK_PROTOCOL.md) | Agent 联动 JSONL 协议与事件字段。 | 改 Agent 联动/桥接时。 |
 | [DSH-REQUEST-EVENT-CATALOG.md](DSH-REQUEST-EVENT-CATALOG.md) | DSH 请求事件目录与本地有界提示语义。 | 改 DSH 联动事件时。 |

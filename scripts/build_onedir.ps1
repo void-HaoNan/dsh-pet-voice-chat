@@ -8,10 +8,14 @@
     output at dist-onedir\<name>\ plus a <name>-portable.zip green package.
 
     Variants:
-      webm-chat   - WebM assets + AI chat (default)
+      release     - WebM assets + AI chat, official release name `dsh-pet-voice-chat` (default)
+      webm-chat   - WebM assets + AI chat, legacy variant name `dsh-pet-voice-chat-webm-chat`
       webm        - WebM assets, no chat
       gif-chat    - GIF assets + AI chat (run with -Gif to generate GIFs first)
       gif         - GIF assets, no chat
+
+    Only `release` is shipped by CI (.github/workflows/build-windows.yml); the other
+    variants stay for internal/dev builds.
 
     Encoding isolation (issue #26):
       The whole build runs with PYTHONUTF8=1 + PYTHONIOENCODING=utf-8 so neither
@@ -64,7 +68,7 @@
       powershell -ExecutionPolicy Bypass -File scripts\build_onedir.ps1 -SkipSlim
 #>
 param(
-    [string]$Variant = 'webm-chat',
+    [string]$Variant = 'release',
     [switch]$SkipBuild,
     [switch]$SkipZip,
     [switch]$SkipCheck,
@@ -89,6 +93,8 @@ python scripts\verify_bundle_runtime.py --environment
 if ($LASTEXITCODE -ne 0) { throw '[runtime] upgrade build dependencies with pip install -r requirements.txt' }
 
 $variants = @{
+    # 正式发行变体：构建名与正式名一致（exe / 数据目录 / 自启项 / 安装器同源）
+    'release'   = @{ Name = 'dsh-pet-voice-chat';           Entry = 'packaging\pet_entry.py' }
     'webm-chat' = @{ Name = 'dsh-pet-voice-chat-webm-chat'; Entry = 'packaging\pet_entry.py' }
     'webm'      = @{ Name = 'dsh-pet-voice-chat-webm';      Entry = 'packaging\pet_entry_no_chat.py'; NoChat = $true }
     'gif-chat'  = @{ Name = 'dsh-pet-voice-chat-gif-chat';  Entry = 'packaging\pet_entry.py'; Gif = $true }
@@ -141,7 +147,13 @@ if ($nodeExe) {
 }
 
 # GIF builds ship assets/characters_gif (webm dir must NOT be bundled, else runtime prefers webm)
-$datas = if ($isGif) { 'assets/characters_gif;assets/characters_gif' } else { 'assets/characters;assets/characters' }
+# 非 GIF 变体只带源 webm 视频（~54 MB）：帧序列（frameseq，lossless webp ~1.4 GB）是
+# 可下载的角色动画素材包（设置页按 packs-index.json 的 core/extra 分件下载），不进安装包。
+# PyInstaller 的 --add-data 没有排除语法，所以先做一份不含 frameseq 的暂存树
+# （build\bundle-assets\characters；不能放 build-onedir\ —— --clean 会清空 workpath），
+# 再把暂存树交给 --add-data 落到产物里的 assets/characters。
+$stageAssets = Join-Path $root 'build\bundle-assets\characters'
+$datas = if ($isGif) { 'assets/characters_gif;assets/characters_gif' } else { "$stageAssets;assets/characters" }
 # no-chat 变体只排 chat 子系统本体（2026-10-17 起不再排 keyring）：
 # 语音报时设置页与它的收费 TTS 后端（豆包需要 API Key）在四个变体里都在，
 # 少了 keyring 的变体只能把 Key 留在**写它的那个进程**的内存里——而设置页跑在独立
@@ -264,19 +276,26 @@ if (-not $SkipBuild) {
     python scripts\make_icon.py
     if ($LASTEXITCODE -ne 0) { throw "make_icon failed: $LASTEXITCODE" }
 
-    # 素材硬门（2026-10-08）：帧序列产物 assets\characters\<角色>\frameseq\ 是刻意
-    # 不入库的派生产物（.gitignore），只在构建机的素材源里存在。worktree / 新克隆
-    # 天然没有它，而上面 $datas 对非 GIF 变体**整树拷贝** assets\characters——素材
-    # 在就进包、缺了也不报错，于是缺帧序列的包会被静默打出来，用户长期看到未转换
-    # 素材（白边）。这里在 PyInstaller 起跑前验证每个 clip 都有当前世代的帧序列
-    # 产物，非零即中止（脚本自己的中文报错已打到 stderr，含怎么补）。
-    # GIF 变体跳过本门：它打包的是 assets\characters_gif（由 convert_to_gif.py
-    # 从 webm 直出 GIF），素材树里没有也没有 frameseq 这一层，本门不适用。
+    # 角色素材暂存（2026-12-27）：帧序列（frameseq）不随包，只带源 webm。
+    # 帧序列由设置页按需下载（packs-index.json 的 core/extra 分件包）；以前构建期
+    # 靠素材完整性硬门逼构建机先生成再整树进包，lossless v6 档下它约 1.4 GB，
+    # 会把产物撑到 1.9 GB，故改为「暂存时排除 frameseq」。
+    # 暂存树放 build\ 而不是 build-onedir\：PyInstaller 的 --clean 会清空 workpath。
+    # robocopy 退出码 0-7 都算成功（1=复制了文件），>=8 才是失败。
+    # GIF 变体不适用：它打包的是 assets\characters_gif，没有 frameseq 这一层。
     if (-not $isGif) {
-        Write-Host "[frameseq] verifying frame-sequence material completeness..." -ForegroundColor Cyan
-        python scripts\check_frameseq_bundle.py
-        if ($LASTEXITCODE -ne 0) { throw "check_frameseq_bundle failed: $LASTEXITCODE" }
-        Write-Host "[frameseq] frame-sequence material OK" -ForegroundColor Green
+        Write-Host "[assets] staging assets\characters without frameseq..." -ForegroundColor Cyan
+        if (Test-Path -LiteralPath $stageAssets) { Remove-Item -LiteralPath $stageAssets -Recurse -Force }
+        New-Item -ItemType Directory -Path $stageAssets -Force | Out-Null
+        robocopy (Join-Path $root 'assets\characters') $stageAssets /E /XD frameseq /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "staging assets\characters failed (robocopy exit $LASTEXITCODE)" }
+        $leakedFrameseq = @(Get-ChildItem -Path $stageAssets -Recurse -Directory -Filter 'frameseq' -ErrorAction SilentlyContinue)
+        if ($leakedFrameseq.Count -gt 0) {
+            throw "[assets] frameseq leaked into bundle staging: $($leakedFrameseq[0].FullName)"
+        }
+        $stagedWebm = @(Get-ChildItem -Path $stageAssets -Recurse -File -Filter '*.webm' -ErrorAction SilentlyContinue)
+        if ($stagedWebm.Count -eq 0) { throw "[assets] no webm videos found in staged characters: $stageAssets" }
+        Write-Host "[assets] staged characters OK ($($stagedWebm.Count) webm, no frameseq)" -ForegroundColor Green
     }
 
     # 本地 OCR 模型硬门（2026-10-13）：快速识屏的「截图提取文字」走随包的三个
@@ -348,6 +367,15 @@ if (-not $SkipBuild) {
     # 注：运行中的旧 exe 已在进入本块之前统一停掉（见上面的 $running 段），
     # 否则 PyInstaller 无法覆盖 exe，后续瘦身也会因 DLL 被活进程锁定而失败。
     Write-Host "[1/3] PyInstaller --onedir building $name ..." -ForegroundColor Cyan
+
+    # Windows 版本资源（FileVersion/ProductVersion/产品名）：由 scripts\gen_version_info.py
+    # 从单一来源 pet/__init__.py 生成，避免与安装器版本漂移。
+    # 放在 build\ 而不是 build-onedir\：PyInstaller 的 --clean 会在构建开始时清空
+    # workpath（build-onedir\），把版本文件放里面会被删掉导致 --version-file 读不到。
+    $versionInfo = Join-Path $root 'build\version_info.txt'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $versionInfo) -Force | Out-Null
+    python scripts\gen_version_info.py --output $versionInfo --exe-name "$name.exe"
+    if ($LASTEXITCODE -ne 0) { throw "gen_version_info failed: $LASTEXITCODE" }
     # 注入变体标识：配置目录/会话/开机自启按变体隔离（pet/config.py 读取）。
     # 必须写 BOM-free UTF-8：PowerShell 5.1 的 Set-Content -Encoding UTF8 会带
     # BOM，且内容若含中文再被旧编辑器按 GBK 另存就会污染产物（issue #26）。
@@ -370,7 +398,9 @@ if (-not $SkipBuild) {
         --name $name `
         --distpath dist-onedir `
         --workpath build-onedir `
+        --paths packaging `
         --icon assets\icon.ico `
+        --version-file $versionInfo `
         --collect-all imageio_ffmpeg `
         --collect-all certifi `
         --collect-all PySide6.QtMultimedia `
@@ -722,4 +752,4 @@ if (-not $SkipZip) {
 }
 
 Write-Host "[3/3] Done. onedir dir: $appDir" -ForegroundColor Green
-Write-Host "      Installer: compile packaging\dsh-pet-voice-chat-$Variant.iss with ISCC.exe"
+Write-Host "      Installer: run scripts\build_release.ps1 (compiles packaging\dsh-pet-voice-chat.iss)"

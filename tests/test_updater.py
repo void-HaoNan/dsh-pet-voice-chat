@@ -220,6 +220,65 @@ def test_select_windows_installer_supports_legacy_and_structured_assets(monkeypa
     assert asset["urls"]
 
 
+def test_select_windows_installer_prefers_release_asset_name(monkeypatch):
+    """正式发行资产名 dsh-pet-voice-chat-setup.exe 优先于旧变体名。"""
+    monkeypatch.setattr(updater, "os", _ns_shim(os, name="nt"))
+    release = {
+        "assets": {
+            "dsh-pet-voice-chat-webm-chat-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.4.0/old.exe",
+            "dsh-pet-voice-chat-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.4.0/new.exe",
+        },
+        "asset_details": {},
+    }
+    asset = updater.select_windows_installer(release)
+    assert asset["name"] == "dsh-pet-voice-chat-setup.exe"
+    assert asset["urls"][0].endswith("/new.exe")
+
+
+def test_select_windows_installer_structured_release_asset_wins(monkeypatch):
+    monkeypatch.setattr(updater, "os", _ns_shim(os, name="nt"))
+    release = updater._release_from_payload({
+        "version": "4.4.0",
+        "assets": {
+            "dsh-pet-voice-chat-webm-chat-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.4.0/old.exe",
+            "dsh-pet-voice-chat-setup.exe": {
+                "urls": ["https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.4.0/dsh-pet-voice-chat-setup.exe"],
+                "size": 123,
+                "sha256": "a" * 64,
+            },
+        },
+    })
+    asset = updater.select_windows_installer(release)
+    assert asset["name"] == "dsh-pet-voice-chat-setup.exe"
+    assert asset["sha256"] == "a" * 64
+    assert asset["urls"][0].endswith("/dsh-pet-voice-chat-setup.exe")
+
+
+def test_select_windows_installer_falls_back_to_legacy_chat_asset(monkeypatch):
+    """过渡期：新客户端仍能发现只有旧资产名的发布。"""
+    monkeypatch.setattr(updater, "os", _ns_shim(os, name="nt"))
+    release = {
+        "assets": {
+            "dsh-pet-voice-chat-webm-chat-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.3.0/old.exe",
+        },
+        "asset_details": {},
+    }
+    asset = updater.select_windows_installer(release, include_chat=True)
+    assert asset["name"] == "dsh-pet-voice-chat-webm-chat-setup.exe"
+
+
+def test_select_windows_installer_no_chat_never_gets_chat_installer(monkeypatch):
+    """no-chat 构建不得被推带聊天的正式安装包。"""
+    monkeypatch.setattr(updater, "os", _ns_shim(os, name="nt"))
+    release = {
+        "assets": {
+            "dsh-pet-voice-chat-setup.exe": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v4.4.0/new.exe",
+        },
+        "asset_details": {},
+    }
+    assert updater.select_windows_installer(release, include_chat=False) is None
+
+
 def test_repo_points_to_dsh_pet_voice_chat():
     assert updater.REPO == "void-HaoNan/dsh-pet-voice-chat"
     assert updater.REPO_URL == "https://github.com/void-HaoNan/dsh-pet-voice-chat"

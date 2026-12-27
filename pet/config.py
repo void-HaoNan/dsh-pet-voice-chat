@@ -563,20 +563,29 @@ APP_NAME = "dsh-pet-voice-chat"
 # 旧名：仅用于升级时一次性迁移旧数据目录、清理旧自启项与旧卸载目标，
 # 不再用于新建任何目录（改回旧名会让老用户读不到自己的配置与模型）。
 LEGACY_APP_DIR_NAMES = ("dsh-pet-standalone",)
+# 旧变体目录名（正式发行收口前的 webm-chat 安装包把数据放在带后缀的目录里）：
+# 正式版首次启动时迁移到 `dsh-pet-voice-chat`。
+LEGACY_VARIANT_DIR_NAMES = (
+    "dsh-pet-voice-chat-webm-chat",
+    "dsh-pet-standalone-webm-chat",
+)
+# 正式发行变体标识：与共享目录名 `dsh-pet-voice-chat` 一致，不带后缀。
+RELEASE_VARIANT = "release"
 
 
 def _app_dir_name() -> str:
-    """打包变体的独立数据目录名；源码运行时回退到共享目录。
+    """打包变体的独立数据目录名；源码运行与正式发行变体使用共享目录。
 
     构建脚本（scripts/build_onedir.ps1）会在打包前生成
     packaging/build_variant.py（VARIANT = "webm-chat" 等），
-    使 Chat / 无 Chat 等变体各自使用独立的配置目录、会话与自启项。
+    使 Chat / 无 Chat 等内部变体各自使用独立的配置目录、会话与自启项；
+    正式发行变体 `release` 与源码运行共用 `dsh-pet-voice-chat`。
     """
     try:
         from build_variant import VARIANT  # 仅打包产物中存在
 
         name = str(VARIANT).strip()
-        if name:
+        if name and name != RELEASE_VARIANT:
             return f"{APP_NAME}-{name}"
     except Exception:
         pass
@@ -589,13 +598,17 @@ APP_DIR_NAME = _app_dir_name()
 def legacy_app_dir_names(app_dir_name: str | None = None) -> tuple[str, ...]:
     """给定（可能是变体的）当前目录名，返回对应的旧名目录列表。
 
-    变体后缀原样带过去（``dsh-pet-voice-chat-webm-chat`` → 先找
-    ``dsh-pet-standalone-webm-chat``，再找各变体共用过的 ``dsh-pet-standalone``）。
+    - 变体后缀原样带过去（``dsh-pet-voice-chat-webm-chat`` → 先找
+      ``dsh-pet-standalone-webm-chat``，再找各变体共用过的 ``dsh-pet-standalone``）；
+    - 正式发行名 ``dsh-pet-voice-chat`` 还要接管旧变体安装包留下的
+      ``dsh-pet-voice-chat-webm-chat`` / ``dsh-pet-standalone-webm-chat`` 目录。
     """
     current = app_dir_name or APP_DIR_NAME
     if current.startswith(APP_NAME + "-"):
         suffix = current[len(APP_NAME):]
         return tuple(legacy + suffix for legacy in LEGACY_APP_DIR_NAMES) + LEGACY_APP_DIR_NAMES
+    if current == APP_NAME:
+        return LEGACY_VARIANT_DIR_NAMES + LEGACY_APP_DIR_NAMES
     return LEGACY_APP_DIR_NAMES
 
 

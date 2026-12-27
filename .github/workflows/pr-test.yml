@@ -1,0 +1,100 @@
+# PR / main 门禁（Windows 单平台：本仓库只发行 Windows 10/11 x64，见
+# docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md）。
+#
+# 只做「判红绿」：不构建安装包、不上传产物、不发布 Release（打包上传归
+# build-windows.yml）。主套件走 scripts/ci_shards.py 分片执行（Windows hosted
+# runner 单进程整跑存在堆腐蚀型 access violation，见脚本模块说明）。
+name: PR Test
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "要检出的 ref/SHA（缺省为触发事件的提交）"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # PR 事件下 github.sha 是合并提交（refs/pull/N/merge）：保留「集成后」语义，
+          # 不得改成检出分支 head。手动 dispatch 可用 source_ref 对齐同一棵树。
+          ref: ${{ github.event.inputs.source_ref || github.sha }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Record resolved source SHA
+        shell: bash
+        run: |
+          echo "resolved_sha=$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "pr_head=${{ github.event.pull_request.head.sha }}" >> "$GITHUB_STEP_SUMMARY"
+            echo "pr_merge=${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Record toolchain versions
+        shell: bash
+        run: |
+          echo "python: $(python --version 2>&1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "node: $(node --version)" >> "$GITHUB_STEP_SUMMARY"
+          echo "pip_freeze:" >> "$GITHUB_STEP_SUMMARY"
+          pip freeze >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Bridge import smoke
+        run: node integrations/dsh-pet-bridge/verify_import.mjs
+
+      - name: Pytest (main suite, Windows shards)
+        id: main_suite
+        shell: bash
+        run: |
+          # pipefail：tee 不能把 pytest 的失败码吞掉（分片失败仍要让本步变红）。
+          set -o pipefail
+          python scripts/ci_shards.py 2>&1 | tee pytest-diagnostics.log
+
+      - name: Pytest (webm lifecycle)
+        # 这 4 个文件被 scripts/ci_shards.py 的 IGNORES 排除在主套件之外，必须在这里
+        # 显式跑，否则它们等于静默漏跑（与 ci_shards.IGNORES 的一致性由测试守卫）。
+        run: >
+          python -m pytest -q
+          tests/test_webm_reader_lifecycle.py
+          tests/test_webm_clip_lifecycle.py
+          tests/test_webm_first_frame_lock.py
+          tests/test_low_priority_warm_interaction_yield.py
+
+      - name: Pytest crash diagnostics
+        if: failure()
+        shell: bash
+        run: |
+          echo "===== last pytest output (tail -n 30) =====" >> "$GITHUB_STEP_SUMMARY"
+          tail -n 30 pytest-diagnostics.log >> "$GITHUB_STEP_SUMMARY" || true

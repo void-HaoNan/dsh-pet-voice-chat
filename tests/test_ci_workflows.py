@@ -1,30 +1,26 @@
 # -*- coding: utf-8 -*-
-"""CI 工作流结构门（三端 test/build 最小闭环，2026-10-11）。
+"""CI 工作流结构门（Windows 单平台：PR 门禁 + 发布构建，2026-12-27 重写）。
 
-**为什么需要这个文件**：`pr-test.yml` 与三条 `build-*.yml` 是三端验收的入口，
-但它们的正确性此前没有任何自动化覆盖——改坏了（误删 matrix、把 PR 检出从合并
-提交改成 head、放开产物上传、把 release 权限改了）只有等到某次 PR 或发布才暴露。
-本文件把「矩阵真实存在」「PR 保持集成语义」「手动运行不发布」「素材供给在同一处、
-在三端同一口径下走缓存+校验」这几条钉成断言。
+**为什么需要这个文件**：`.github/workflows/pr-test.yml` 与 `build-windows.yml` 是
+门禁与发布的唯一入口，但它们的正确性此前没有任何自动化覆盖——改坏了（把 PR 检出
+改成 head、放开产物上传、手动 dispatch 也能发布 Release、把构建入口复制成第二份
+命令）只有等到某次 PR 或发布才暴露。本文件把「单平台 Windows」「PR 保持集成语义」
+「手动运行不发布」「签名/清单/安装器冒烟都在构建之后」「上传/发布的事件边界」
+钉成断言。
 
 **为什么不跑 YAML 解析做主口径**：`requirements.txt` 没有 PyYAML，把测试硬依赖
 在它上面会让本文件在干净 CI 环境里直接 ImportError。主口径是**源码文本结构断言**
 （块提取 + 位置比较），它不依赖任何第三方库，且能表达 YAML 解析拿不到的语义
-（例如「这一步必须排在 PyInstaller 之前」）。PyYAML 在本地存在时**额外**跑一条
-语法/事件键校验，并且必须处理裸 ``on:`` 被解析成布尔 ``True`` 的坑（见
+（例如「这一步必须排在构建之前」）。PyYAML 在本地存在时**额外**跑一条语法/事件
+键校验，并且必须处理裸 ``on:`` 被解析成布尔 ``True`` 的坑（见
 ``TestWorkflowYamlShape``）。
 
-**为什么 `if:` 条件要按事件真值表求值**：「产物上传/发布 Release 的开关」是
-语义契约，光断 `"refs/tags/" in step` 这类词面子串抓不到逻辑错——例如原来那条
-`startsWith(github.ref, 'refs/tags/') || ...` 词面齐全，却在「手动 dispatch 把 ref
-指到 tag」时误上传（评审 L03）。所以 `_eval_if` 把 `if:` 表达式按 GitHub 语义
-在本地求值，三端逐行跑同一张真值表（见 `TestArtifactUploadBoundary`）。同一套求值
-（`_eval_expression`）在 2026-10-12 批里扩到 `runner.os` 与 `failure()`/`success()`：
-主套件命令的 `${{ runner.os == 'Linux' && ... || '' }}` 按三个 OS 逐腿展开求值，
-诊断重跑步骤的 `if:` 也按 (runner.os, 之前是否失败, 主套件自身是否红) 跑真值表
-（见 `TestPrTestCaptureAndFailureDiagnostics`）。
+**为什么 `if:` 条件要按事件真值表求值**：「产物上传 / 发布 Release / 提交清单」
+是语义契约，光断 `"refs/tags/" in step` 这类词面子串抓不到逻辑错——手动 dispatch
+把 ref 选到 tag 时，若条件只看前缀就会绕过 `upload_artifact` 默认 false 直接上传
+数百 MB。所以 `_eval_if` 把 `if:` 表达式按 GitHub 语义在本地求值，逐行跑真值表。
 
-**范围**：只断言工作流文件的结构契约，不执行任何 CI、不联网、不碰远端。
+**范围**：只断言工作流与发行脚本的结构契约，不执行任何 CI、不联网、不碰远端。
 """
 from __future__ import annotations
 
@@ -35,21 +31,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
-pytestmark = pytest.mark.skipif(not WORKFLOWS.is_dir(), reason=".github/workflows not present in this repository snapshot")
 PR_TEST = WORKFLOWS / "pr-test.yml"
-BUILDS = {
-    "windows": WORKFLOWS / "build-windows.yml",
-    "macos": WORKFLOWS / "build-macos.yml",
-    "linux": WORKFLOWS / "build-linux.yml",
-}
-# 构建入口（三端各自的真实命令），用于「素材供给必须排在构建之前」的位置断言
-BUILD_MARKERS = {
-    "windows": "build_onedir.ps1",
-    "macos": "scripts/build_macos.sh",
-    "linux": "scripts/build_linux.sh",
-}
-PREPARE = "scripts/prepare_frameseq_bundle.py"
-CACHE_PATH = "assets/characters/*/frameseq"
+BUILD = WORKFLOWS / "build-windows.yml"
+BUILD_SCRIPT = ROOT / "scripts" / "build_release.ps1"
 
 
 def _text(path: Path) -> str:
@@ -130,20 +114,12 @@ def _eval_expression(
     event_name: str,
     ref: str,
     inputs: dict | None = None,
-    runner_os: str = "",
-    failed: bool = False,
-    main_suite_failed: bool = False,
 ):
     """按 GitHub 表达式语义求值一条表达式，返回**求值结果本身**（不强制布尔）。
 
-    只实现本仓库工作流用到的子集（``github.*`` / ``runner.os`` / ``steps.<id>.outcome``
-    属性、``&&``/``||``/``==``、``startsWith``、``failure()``/``success()``/``always()``、
-    ``true``/``false``/``null`` 字面量）；工作流若改用别的东西，这里会以 NameError
-    炸出来而不是静默放行。**不联网、不执行任何 CI**——纯本地表达式求值。
-
-    ``failed`` 是 ``failure()`` 的本地替身（GitHub 语义：之前任一步骤失败）。
-    ``main_suite_failed`` 是 ``steps.main_suite.outcome`` 的本地替身（本仓库只用到
-    主套件这一个 step id：诊断重跑要确认「红的正是主套件」，而不是 ruff/bridge 门）。
+    只实现本仓库工作流用到的子集（``github.*`` 属性、``&&``/``||``/``==``、括号、
+    ``startsWith``、``true``/``false``/``null`` 字面量）；工作流若改用别的东西，
+    这里会以 NameError 炸出来而不是静默放行。**不联网、不执行任何 CI**。
     """
     source = expression.strip()
     assert "${{" not in source, f"此处按 GitHub 原生表达式求值，不应带 ${{{{ }}}}：{source}"
@@ -156,17 +132,6 @@ def _eval_expression(
     })
     namespace = {
         "github": context,
-        # runner_os 留空 = 取空上下文（等价 null），与 GitHub 未设置时的取空语义一致
-        "runner": _GithubContext({"os": runner_os or None}),
-        # 只暴露主套件一个 id：outcome 是该步原始结果（不受 continue-on-error 影响）
-        "steps": _GithubContext({
-            "main_suite": {"outcome": "failure" if main_suite_failed else "success"},
-        }),
-        "failure": lambda: failed,
-        "success": lambda: not failed,
-        "always": lambda: True,
-        "cancelled": lambda: False,
-        # GitHub 的小写字面量与 Python 不同名，显式补上（裸 true/false/null）
         "true": True,
         "false": False,
         "null": None,
@@ -182,7 +147,7 @@ def _eval_if(expression: str, **kwargs) -> bool:
 
 
 def _run_text(step: str) -> str:
-    """取 step 的 ``run:`` 命令原文（含 YAML 折叠块的续行，拼成一行）。
+    """取 step 的 ``run:`` 命令原文（含 YAML 折叠/字面块的续行，拼成一行）。
 
     只取命令本体：step 的注释里也会出现 ``tests/xxx.py`` 这类字样，断言必须落在
     真正执行的那条命令上。
@@ -201,53 +166,40 @@ def _run_text(step: str) -> str:
     return " ".join(body)
 
 
-# 三个 matrix 腿 → GitHub runner.os 的名称（按 OS 分流的主套件命令要按它求值）
-RUNNER_OS = {
-    "windows-latest": "Windows",
-    "ubuntu-latest": "Linux",
-    "macos-latest": "macOS",
-}
+def _load_shards():
+    """载入 scripts/ci_shards.py（分片脚本的忽略清单是 PR 门禁的一致性来源）。"""
+    import importlib.util
 
-
-def _render_run(run: str, *, runner_os: str) -> str:
-    """把 ``run`` 里的 ``${{ ... }}`` 片段求值成字符串（本仓库只用于按 OS 拼参数）。
-
-    主套件命令里 ``${{ runner.os == 'Linux' && '--capture=tee-sys' || '' }}`` 必须按
-    三个 OS 各自展开：Linux 得到开关，其余得到空串。求值走 ``_eval_expression``，
-    所以工作流改用别的上下文会以 NameError 炸出来。
-    """
-    rendered = re.sub(
-        r"\$\{\{(.+?)\}\}",
-        lambda match: str(_eval_expression(
-            match.group(1), event_name="pull_request", ref="refs/heads/main",
-            runner_os=runner_os)),
-        run,
-    )
-    assert "${{" not in rendered, f"表达式未被求值：{rendered}"
-    return rendered
+    spec = importlib.util.spec_from_file_location("ci_shards", ROOT / "scripts" / "ci_shards.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 # --------------------------------------------------------------------- pr-test
 
 
 class TestPrTestWorkflow:
-    """PR 门禁：三 OS 真实 runner 矩阵 + 手动对齐入口 + 元数据留痕。"""
+    """PR 门禁：Windows 单平台真实 runner + 手动对齐入口 + 元数据留痕。"""
 
-    def test_keeps_three_os_matrix_and_pr_integration_trigger(self):
+    def test_runs_windows_only(self):
+        text = _text(PR_TEST)
+        assert "runs-on: windows-latest" in text
+        assert "ubuntu-latest" not in text, "仓库只发行 Windows，不再跑 Linux 腿"
+        assert "macos-latest" not in text, "仓库只发行 Windows，不再跑 macOS 腿"
+
+    def test_keeps_pr_integration_trigger_and_main_push(self):
         text = _text(PR_TEST)
         # PR 集成语义（合并提交后才判红绿）+ main push 回归，不许为「同一 SHA」
         # 把 PR 触发删掉或换成 head 检出
         assert "pull_request:" in text
         assert "branches: [main]" in text
-        matrix = _block(text, "matrix:")
-        for os_name in ("windows-latest", "ubuntu-latest", "macos-latest"):
-            assert os_name in matrix, f"{os_name} 真实 runner 必须保留在矩阵里"
+        assert "workflow_dispatch:" in text
 
     def test_has_manual_dispatch_with_source_ref(self):
         text = _text(PR_TEST)
         dispatch = _block(text, "workflow_dispatch:")
         assert "source_ref" in dispatch
-        # 手动运行必须能指定同一棵树，供三端跨平台对齐
         checkout = _step_block(text, "Checkout")
         assert "github.event.inputs.source_ref || github.sha" in checkout
 
@@ -260,8 +212,7 @@ class TestPrTestWorkflow:
         )
 
     def test_records_resolved_sha_and_both_pr_refs(self):
-        text = _text(PR_TEST)
-        step = _step_block(text, "Record resolved source SHA")
+        step = _step_block(_text(PR_TEST), "Record resolved source SHA")
         assert "git rev-parse HEAD" in step
         # PR 事件要同时记录 head 与合并提交两条 SHA（报告里可对账）
         assert "github.event.pull_request.head.sha" in step
@@ -272,14 +223,14 @@ class TestPrTestWorkflow:
         text = _text(PR_TEST)
         assert "pip freeze" in text
         assert "node --version" in text
-        # Node 版本显式固定（bridge 门禁依赖 node --test；runner 预装版本会漂移）
+        # Node 版本显式固定（bridge 冒烟依赖 node；runner 预装版本会漂移）
         node = _step_block(text, "Setup Node")
         assert "actions/setup-node" in node
         assert "node-version" in node
 
     def test_summary_steps_run_on_windows_bash(self):
-        # 三端同一条命令必须用同一种 shell：Windows runner 的默认 shell 是 pwsh，
-        # `>> "$GITHUB_STEP_SUMMARY"` 在 pwsh 下不成立
+        # Windows runner 的默认 shell 是 pwsh，`>> "$GITHUB_STEP_SUMMARY"` 在 pwsh
+        # 下不成立：写摘要的步骤必须显式用 bash
         text = _text(PR_TEST)
         for name in ("Record resolved source SHA", "Record toolchain versions"):
             assert "shell: bash" in _step_block(text, name), name
@@ -287,219 +238,190 @@ class TestPrTestWorkflow:
     def test_no_retry_around_record_steps(self):
         # 元数据记录不许被 `||` 重跑蒙混（真实失败码必须冒泡）
         for name in ("Record resolved source SHA", "Record toolchain versions"):
-            assert "||" not in _step_block(_text(PR_TEST), name), name
+            assert "||" not in _run_text(_step_block(_text(PR_TEST), name)), name
 
+    def test_runs_ruff_and_bridge_smoke(self):
+        text = _text(PR_TEST)
+        assert _run_text(_step_block(text, "Lint (ruff)")).strip() == "ruff check ."
+        bridge = _run_text(_step_block(text, "Bridge import smoke"))
+        assert "integrations/dsh-pet-bridge/verify_import.mjs" in bridge
 
-class TestPrTestCaptureAndFailureDiagnostics:
-    """主套件捕获方式按 OS 分流 + Linux 失败后的受限前缀诊断（2026-10-12 批）。
-
-    这一批只加「看得到原生崩溃」和「崩溃点在哪个用例」的能力，不新增判据：
-    主套件仍是唯一决定红绿的主套件运行（只有一条命令、仍是 `-q`），诊断重跑不覆盖
-    它的结果。
-    """
-
-    MAIN_SUITE = "Pytest (main suite)"
-    PREFIX_DIAGNOSTICS = "Pytest (Linux prefix diagnostics after main-suite failure)"
-
-    def test_main_suite_is_one_step_not_per_os_copies(self):
-        # 主套件的判据是它自己那份 --ignore 清单：按 OS 复制出第二个主套件步骤 =
-        # 每轮多跑 13-15 分钟，而且两处命令必然漂移
-        assert _text(PR_TEST).count("--ignore=tests/test_webm_reader_lifecycle.py") == 1
-
-    @pytest.mark.parametrize("os_name", sorted(RUNNER_OS))
-    def test_capture_flag_follows_runner_os(self, os_name):
-        step = _step_block(_text(PR_TEST), self.MAIN_SUITE)
-        rendered = _render_run(_run_text(step), runner_os=RUNNER_OS[os_name])
-        assert rendered.startswith("python -m pytest -q "), rendered
-        if RUNNER_OS[os_name] == "Linux":
-            assert "--capture=tee-sys" in rendered, (
-                "Linux 主套件要改用 tee-sys：默认 fd 捕获把原生写 fd 的输出"
-                "（glibc abort 文本、Qt 默认消息处理器、faulthandler 转储）吞进临时文件"
-            )
-        else:
-            assert "--capture=tee-sys" not in rendered, f"{os_name} 应保持默认 fd 捕获 + -q"
-        # 三个 OS 跑的是同一条命令：忽略清单必须都还在（只有捕获开关按 OS 展开）
-        for marker in ("--ignore=tests/test_webm_reader_lifecycle.py",
-                       "--ignore=tests/test_webm_clip_lifecycle.py",
-                       "--ignore=tests/test_webm_first_frame_lock.py",
-                       "--ignore=tests/test_low_priority_warm_interaction_yield.py"):
-            assert marker in rendered, marker
-
-    def test_prefix_diagnostics_condition_is_linux_failure_only(self):
-        condition = _if_condition(_step_block(_text(PR_TEST), self.PREFIX_DIAGNOSTICS))
-        # 必须**显式**带状态函数：GitHub 在 `if:` 里没有 failure()/success()/always()
-        # 时隐式套一层 success()，前序步骤一红本步就被跳过——诊断恰恰要在红时跑。
-        assert condition.startswith("failure()"), (
-            f"条件必须以 failure() 开头（缺了会被 GitHub 隐式 success() 跳过）：{condition}"
-        )
-        truth_table = [
-            # (runner.os, 之前有步骤失败, 主套件自己是否红, 期望本步是否运行)
-            ("Linux", True, True, True),
-            ("Linux", False, False, False),
-            # ruff/bridge 门在 Linux 上红、主套件没红：不再白跑这 ~2.5 min 前缀
-            ("Linux", True, False, False),
-            ("Windows", True, True, False),
-            ("macOS", True, True, False),
-        ]
-        for runner_os, failed, main_suite_failed, expected in truth_table:
-            actual = _eval_if(condition, event_name="pull_request", ref="refs/heads/main",
-                              runner_os=runner_os, failed=failed,
-                              main_suite_failed=main_suite_failed)
-            assert actual is expected, (
-                f"runner.os={runner_os} failed={failed} main_suite_failed={main_suite_failed}"
-                f" → 运行={actual}，期望 {expected}；条件原文：{condition}"
-            )
-
-    def test_prefix_diagnostics_condition_reads_main_suite_step_outcome(self):
-        # 条件里引用的 step id 必须真的挂在主套件那一步上：id 写错/被改掉时
-        # GitHub 求值成 null，条件是恒假——诊断步骤会静默永不运行（比红更难发现）。
-        main_suite = _step_block(_text(PR_TEST), self.MAIN_SUITE)
-        assert "id: main_suite" in main_suite, "主套件步骤必须带 id: main_suite"
-        assert "steps.main_suite.outcome" in _if_condition(
-            _step_block(_text(PR_TEST), self.PREFIX_DIAGNOSTICS)
-        )
-
-    def test_prefix_diagnostics_covers_agent_cost_to_config_schema_range(self):
-        step = _step_block(_text(PR_TEST), self.PREFIX_DIAGNOSTICS)
+    def test_main_suite_runs_shards_and_keeps_pipefail(self):
+        step = _step_block(_text(PR_TEST), "Pytest (main suite, Windows shards)")
         run = _run_text(step)
-        files = re.findall(r"tests/[A-Za-z0-9_]+\.py", run)
-        assert files[0] == "tests/test_agent_cost.py", "前缀起点必须是收集序首个测试文件"
-        assert files[-1] == "tests/test_config_schema.py", "前缀终点是 test_config_schema.py"
-        assert files == sorted(set(files)), "前缀清单必须按收集序去重升序（顺序决定 nodeid 对齐）"
-        # 有界性：升序 + 终点 = test_config_schema.py 已经保证清单不会越到该文件之后
-        # （那就不再是「有界前缀」，而是大半个主套件）；这里再钉两件事——收集序首文件
-        # 一改（新增更靠前的测试文件）前缀起点就得跟着改，以及清单里的文件必须真的
-        # 存在（改名后这一步会当场 exit 4，不会静默跑了个空）。
-        names = sorted(path.name for path in (ROOT / "tests").glob("test_*.py"))
-        assert names[: names.index("test_config_schema.py") + 1][0] == "test_agent_cost.py", (
-            "收集序首文件变了，前缀起点要跟着改"
-        )
-        for name in files:
-            assert (ROOT / name).is_file(), f"{name} 不存在：改名后这一步会 exit 4"
-        # 诊断重跑用 -vv：崩溃点在原生信号杀掉进程时只剩「最后一行 nodeid」这一条线索
-        assert "--capture=tee-sys" in run and "-vv" in run.split(), run
+        assert "python scripts/ci_shards.py" in run
+        assert "id: main_suite" in step
+        # tee 会把 pytest 的失败码吞掉：必须 pipefail
+        assert "set -o pipefail" in step
+        assert "shell: bash" in step
 
-    def test_prefix_diagnostics_does_not_override_the_failure(self):
-        step = _step_block(_text(PR_TEST), self.PREFIX_DIAGNOSTICS)
-        # 诊断重跑不是「重跑覆盖失败」：不许 continue-on-error，也不许用 `||` 兜底/重试
-        assert "continue-on-error" not in step
-        assert "||" not in _run_text(step), _run_text(step)
+    def test_webm_lifecycle_step_covers_shard_ignores(self):
+        # 分片脚本排除的 4 个文件必须由独立步骤显式跑，否则等于静默漏跑
+        mod = _load_shards()
+        step = _step_block(_text(PR_TEST), "Pytest (webm lifecycle)")
+        run = _run_text(step)
+        assert "python -m pytest" in run
+        for path in mod.IGNORES:
+            assert path in run, f"webm lifecycle 步骤缺 {path}"
+            assert (ROOT / path).is_file(), f"{path} 不存在"
+        assert len(mod.IGNORES) == 4 and len(set(mod.IGNORES)) == 4
 
     def test_pr_gate_never_swallows_failures_or_uploads_artifacts(self):
         text = _without_comments(_text(PR_TEST))
-        # 门禁全程不许有 continue-on-error；PR 门禁也不上传产物
+        # 门禁全程不许有 continue-on-error；PR 门禁不构建、不上传、不发布
         assert "continue-on-error" not in text
-        assert "upload-artifact" not in text, "PR 门禁不上传产物（打包上传归 build-*.yml）"
+        assert "upload-artifact" not in text, "PR 门禁不上传产物（打包上传归 build-windows.yml）"
+        assert "build_release.ps1" not in text, "PR 门禁不跑发行构建"
+        assert "action-gh-release" not in text, "PR 门禁不发布 Release"
 
     def test_crash_diagnostics_readback_is_the_last_step(self):
-        # 面包屑回读必须留在最后一步：所有 pytest 步骤跑完才读得到「最后死在哪一例」
+        # 面包屑回读必须留在最后一步：所有 pytest 步骤跑完才读得到「最后死在哪」
         names = re.findall(r"- name: (.+)", _text(PR_TEST))
         assert names[-1] == "Pytest crash diagnostics", names[-1]
         step = _step_block(_text(PR_TEST), "Pytest crash diagnostics")
         assert _if_condition(step) == "failure()"
         assert "tail -n 30" in step, "只回读末尾，不整篇进日志"
-        # 两个诊断目录都要回读：主套件那份 + Linux 受限前缀重跑那份（前缀步骤红时
-        # 才有）。只读一份就会漏掉另一半现场——前缀重跑跑完通过时，主套件那份
-        # 仍记录着「死在谁、哪个阶段」，反过来也一样。
-        for name in ("dspet-pytest-diag", "dspet-pytest-diag-linux-prefix"):
-            assert name in step, f"回读步骤必须覆盖 {name}"
+        # 回读的日志必须真的由主套件步骤写出来
+        main_suite = _step_block(_text(PR_TEST), "Pytest (main suite, Windows shards)")
+        assert "pytest-diagnostics.log" in main_suite
+        assert "pytest-diagnostics.log" in step
 
 
-# ----------------------------------------------------------------- build 共用
+# ----------------------------------------------------------------- build 结构
 
 
 class TestBuildWorkflowStructure:
-    """三条 build-*.yml 的共用契约（参数化，逐端跑同一套断言）。"""
+    """build-windows.yml：触发、环境钉死、素材缓存、单一构建入口。"""
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_has_source_ref_and_upload_switch_off_by_default(self, name):
-        text = _text(BUILDS[name])
+    def test_triggers_on_version_tags_and_manual_dispatch(self):
+        text = _text(BUILD)
+        assert "tags: ['v*']" in text, "只有 v* tag 推送才触发发布构建"
         dispatch = _block(text, "workflow_dispatch:")
         assert "source_ref" in dispatch, "手动构建必须能指定要构建的 ref/SHA"
-        switch = _block(text, "upload_artifacts:")
+        switch = _block(text, "upload_artifact:")
         assert "default: false" in switch, "上传开关默认必须为 false"
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_checkout_takes_manual_ref_but_keeps_event_default(self, name):
-        checkout = _step_block(_text(BUILDS[name]), "Checkout")
+    def test_runs_windows_only(self):
+        text = _text(BUILD)
+        assert "runs-on: windows-latest" in text
+        assert "ubuntu-latest" not in text and "macos-latest" not in text
+
+    def test_checkout_takes_manual_ref_but_keeps_event_default(self):
+        checkout = _step_block(_text(BUILD), "Checkout")
         assert "github.event.inputs.source_ref || github.sha" in checkout
         # tag 推送仍检出该 tag 的提交（github.sha），既有发布行为不变
         assert "ref: " in checkout
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_records_resolved_sha_and_toolchain(self, name):
-        text = _text(BUILDS[name])
+    def test_pins_python_and_installs_build_requirements(self):
+        text = _text(BUILD)
+        setup = _step_block(text, "Setup Python")
+        assert 'python-version: "3.12"' in setup, "构建 Python 版本必须钉死（与项目 .venv 一致）"
+        install = _run_text(_step_block(text, "Install dependencies"))
+        assert "-r requirements.txt" in install
+        assert "-r requirements-build.txt" in install, "构建工具（PyInstaller）必须走锁定文件"
+
+    def test_records_resolved_sha_and_toolchain(self):
+        text = _text(BUILD)
         assert "git rev-parse HEAD" in text
         assert "GITHUB_STEP_SUMMARY" in text
         assert "pip freeze" in text
         assert "node --version" in text
+        for name in ("Record resolved source SHA", "Record toolchain versions"):
+            assert "shell: bash" in _step_block(text, name), name
+            assert "||" not in _run_text(_step_block(text, name)), name
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_frameseq_prepare_runs_once_before_build_with_cache(self, name):
-        text = _text(BUILDS[name])
-        # 同一份素材只准备一次（106 段全量转换约 28 min，重复即三倍成本）
-        assert text.count(PREPARE) == 2, "只应有「算 key」与「准备素材」两处引用"
-        assert "--print-cache-key" in text
-        cache = _step_block(text, "Restore frameseq material cache")
-        assert CACHE_PATH in cache
-        assert "steps.frameseq-cache.outputs.key" in cache
-        # 算 key → 取缓存 → 准备素材 → 构建（顺序错任何一步都白跑一次 28 min）
-        assert (text.index(PREPARE)
-                < text.index("actions/cache@")
-                < text.rindex(PREPARE)
-                < text.index(BUILD_MARKERS[name]))
+    def test_tag_is_checked_against_version_before_build(self):
+        text = _text(BUILD)
+        step = _step_block(text, "Check release tag matches version")
+        assert "--check-tag" in _run_text(step)
+        assert "refs/tags/" in _if_condition(step), "只有 tag ref 才校验 tag/版本一致"
+        assert text.index("Check release tag matches version") < text.index("Build Windows release")
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_prepare_step_does_not_retry_or_pipe_output(self, name):
-        step = _step_block(_text(BUILDS[name]), "Prepare frameseq material")
-        assert PREPARE in step
-        # 不许用 `||` 重试或 `| tail` 之类管道吞掉真实失败码
-        assert "||" not in step
-        assert "|" not in step
+    def test_no_frameseq_prepare_or_cache_in_release_build(self):
+        # 帧序列（frameseq，lossless webp ~1.4 GB）不进安装包：由设置页按
+        # packs-index.json 分件下载。构建流程不再需要预转换/缓存素材。
+        text = _without_comments(_text(BUILD))
+        assert "prepare_frameseq_bundle" not in text
+        assert "frameseq" not in text.lower()
+        assert "actions/cache@" not in text
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_upload_artifact_needs_tag_or_explicit_optin(self, name):
-        step = _step_block(_text(BUILDS[name]), "Upload artifact")
-        assert "upload-artifact@v4" in step
-        assert "refs/tags/" in step, "tag 推送照旧上传"
-        assert "upload_artifacts" in step, "手动必须显式 opt-in 才上传"
+    def test_build_uses_release_orchestrator_with_signing_secrets(self):
+        step = _step_block(_text(BUILD), "Build Windows release")
+        run = _run_text(step)
+        assert "scripts\\build_release.ps1" in run
+        # 签名证书走 secrets 注入；缺失时 sign_windows.ps1 自行跳过（不阻塞 P0）
+        for secret in ("DSH_SIGN_PFX_BASE64", "DSH_SIGN_PFX_PASSWORD", "DSH_SIGN_TIMESTAMP_URL"):
+            assert f"secrets.{secret}" in step, secret
+        # 工作流不复制构建命令：唯一构建入口是 build_release.ps1
+        text = _without_comments(_text(BUILD))
+        assert "build_onedir.ps1" not in text
+        assert "PyInstaller" not in text
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_publish_release_only_on_tag_push(self, name):
-        step = _step_block(_text(BUILDS[name]), "Publish Release")
-        assert "refs/tags/" in step
-        assert "github.event_name == 'push'" in step, (
-            "手动 dispatch（含在 tag ref 上手动跑）不得发布 Release"
+    def test_installer_is_available_before_build(self):
+        text = _text(BUILD)
+        step = _step_block(text, "Install Inno Setup")
+        assert "ISCC" in step
+        assert text.index("Install Inno Setup") < text.index("Build Windows release")
+
+    def test_release_gate_runs_after_build_before_upload(self):
+        text = _text(BUILD)
+        run = _run_text(_step_block(text, "Release gate"))
+        assert "release_gate.py" in run
+        assert "dist-onedir/dsh-pet-voice-chat" in run
+        assert "--smoke" in run
+        assert (text.index("Build Windows release")
+                < text.index("Release gate")
+                < text.index("Upload artifact")
+                < text.index("Publish Release"))
+
+    def test_release_assets_cover_installer_portable_sums_manifest(self):
+        text = _text(BUILD)
+        expected = (
+            "dsh-pet-voice-chat-setup.exe",
+            "dsh-pet-voice-chat-portable.zip",
+            "SHA256SUMS.txt",
+            "update.json",
         )
+        for step_name in ("Upload artifact", "Publish Release"):
+            step = _step_block(text, step_name)
+            for name in expected:
+                assert name in step, f"{step_name} 缺资产 {name}"
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_no_unsafe_uninstall_cleanup_smoke(self, name):
+    def test_upload_uses_upload_artifact_v4_and_fails_on_missing_files(self):
+        step = _step_block(_text(BUILD), "Upload artifact")
+        assert "actions/upload-artifact@v4" in step
+        assert "if-no-files-found: error" in step
+
+    def test_no_unsafe_uninstall_cleanup_smoke(self):
         # `--uninstall-cleanup` 会动 hooks/registry，不许当启动冒烟用
-        for path in (PR_TEST, BUILDS[name]):
+        for path in (PR_TEST, BUILD):
             assert "--uninstall-cleanup" not in _text(path), path.name
+
+    def test_no_continue_on_error(self):
+        for path in (PR_TEST, BUILD):
+            assert "continue-on-error" not in _without_comments(_text(path)), path.name
 
 
 # ------------------------------------------------- 产物上传 / Release 事件边界
 
 # 事件输入真值表：(event_name, github.ref, workflow_dispatch inputs, 期望是否上传)
 #
-# 评审口径的四输入是前四行；后两行是 L03 的真身——**手动 dispatch 的运行 ref
-# 选到一个已存在的 tag**，此时 github.ref 满足 `refs/tags/` 前缀，若条件只看
-# 前缀就会绕过 upload_artifacts 默认 false 直接上传数百 MB。故真值表必须含这
-# 两行，否则「词面子串齐全但逻辑仍错」照样绿。
+# 后两行是手动 dispatch 的运行 ref 选到一个已存在的 tag：此时 github.ref 满足
+# `refs/tags/` 前缀，若条件只看前缀就会绕过 upload_artifact 默认 false 直接上传
+# 数百 MB。故真值表必须含这两行，否则「词面子串齐全但逻辑仍错」照样绿。
 UPLOAD_TRUTH_TABLE = [
     # tag 推送：始终上传（发布路径，未经手动开关）
     ("push", "refs/tags/v1.0.0", None, True),
     # 普通分支 push：不上传
     ("push", "refs/heads/main", None, False),
     # 手动 + 默认开关 false：不上传
-    ("workflow_dispatch", "refs/heads/main", {"upload_artifacts": "false"}, False),
+    ("workflow_dispatch", "refs/heads/main", {"upload_artifact": "false"}, False),
     # 手动 + 显式打开：上传（任何 ref 都算，包括分支 ref）
-    ("workflow_dispatch", "refs/heads/main", {"upload_artifacts": "true"}, True),
-    # L03：手动把运行 ref 选到 tag + 默认开关 false —— 不许上传
-    ("workflow_dispatch", "refs/tags/v1.0.0", {"upload_artifacts": "false"}, False),
+    ("workflow_dispatch", "refs/heads/main", {"upload_artifact": "true"}, True),
+    # 手动把运行 ref 选到 tag + 默认开关 false —— 不许上传
+    ("workflow_dispatch", "refs/tags/v1.0.0", {"upload_artifact": "false"}, False),
     # 手动同一 ref + 显式打开 —— 允许上传（授权语义只由开关决定）
-    ("workflow_dispatch", "refs/tags/v1.0.0", {"upload_artifacts": "true"}, True),
+    ("workflow_dispatch", "refs/tags/v1.0.0", {"upload_artifact": "true"}, True),
 ]
 
 # Release 事件真值表：只有 push + tag 才发布，手动任何 ref（含 tag）都不许发布
@@ -512,75 +434,108 @@ RELEASE_TRUTH_TABLE = [
 
 
 class TestArtifactUploadBoundary:
-    """产物上传的事件边界（评审 L03）：三端同一条表达式，按真值表求值。"""
+    """产物上传的事件边界：按真值表对 `if:` 求值。"""
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_upload_condition_matches_event_truth_table(self, name):
-        condition = _if_condition(_step_block(_text(BUILDS[name]), "Upload artifact"))
+    def test_upload_condition_matches_event_truth_table(self):
+        condition = _if_condition(_step_block(_text(BUILD), "Upload artifact"))
         for event_name, ref, inputs, expected in UPLOAD_TRUTH_TABLE:
             actual = _eval_if(condition, event_name=event_name, ref=ref, inputs=inputs)
             assert actual is expected, (
-                f"{name}: event={event_name} ref={ref} inputs={inputs} "
+                f"event={event_name} ref={ref} inputs={inputs} "
                 f"→ 上传={actual}，期望 {expected}；条件原文：{condition}"
             )
-
-    def test_three_workflows_share_one_upload_condition(self):
-        # 三端必须是同一条表达式：一端漏改就是「某平台默默上传」
-        conditions = {
-            name: _if_condition(_step_block(_text(path), "Upload artifact"))
-            for name, path in BUILDS.items()
-        }
-        assert len(set(conditions.values())) == 1, conditions
 
 
 class TestReleaseBoundary:
     """发布边界：只有 push + tag 发布，手动在 tag ref 上跑也绝不发布。"""
 
-    @pytest.mark.parametrize("name", sorted(BUILDS))
-    def test_release_condition_matches_event_truth_table(self, name):
-        condition = _if_condition(_step_block(_text(BUILDS[name]), "Publish Release"))
+    def test_release_condition_matches_event_truth_table(self):
+        condition = _if_condition(_step_block(_text(BUILD), "Publish Release"))
         for event_name, ref, expected in RELEASE_TRUTH_TABLE:
             actual = _eval_if(condition, event_name=event_name, ref=ref)
             assert actual is expected, (
-                f"{name}: event={event_name} ref={ref} → 发布={actual}，"
+                f"event={event_name} ref={ref} → 发布={actual}，"
                 f"期望 {expected}；条件原文：{condition}"
             )
 
-    def test_three_workflows_share_one_release_condition(self):
-        conditions = {
-            name: _if_condition(_step_block(_text(path), "Publish Release"))
-            for name, path in BUILDS.items()
-        }
-        assert len(set(conditions.values())) == 1, conditions
+    def test_update_json_commit_matches_release_boundary(self):
+        # 提交清单回 main 与发布 Release 同边界：手动 dispatch 不得改 main
+        condition = _if_condition(_step_block(_text(BUILD), "Commit update.json to main"))
+        for event_name, ref, expected in RELEASE_TRUTH_TABLE:
+            actual = _eval_if(condition, event_name=event_name, ref=ref)
+            assert actual is expected, f"event={event_name} ref={ref} → 提交={actual}"
+        run = _run_text(_step_block(_text(BUILD), "Commit update.json to main"))
+        assert "update.json" in run
+        assert "git push origin main" in run
 
 
-# ------------------------------------------------------------ Windows 安装器
+# ------------------------------------------------------- 发行编排脚本（ps1）
+
+# build_release.ps1 里各阶段的定位标记（顺序即发行顺序契约）
+RELEASE_STAGES = [
+    ("build", "build_onedir.ps1 -Variant release -SkipZip"),
+    ("sign exe", "sign_windows.ps1 -Path $exe"),
+    ("portable zip", "Compress-Archive"),
+    ("installer", "packaging\\dsh-pet-voice-chat.iss"),
+    ("sign installer", "sign_windows.ps1 -Path $setup"),
+    ("installer smoke", "verify_installer.ps1"),
+    ("manifest write", "'--write'"),
+    ("manifest check", "scripts\\gen_update_manifest.py --check"),
+]
 
 
-class TestWindowsInstaller:
-    """Windows 安装器两处真实不一致（三端读数报告 E6）。"""
+class TestReleaseScripts:
+    """scripts/build_release.ps1：阶段顺序与单一来源版本注入。"""
 
-    def test_webm_installer_uses_documented_app_id(self):
-        text = _text(BUILDS["windows"])
-        webm_args = _block(text, "$webm = @(")
-        # 与 docs/ONEDIR_PACKAGING.md 记载的 webm 唯一标识一致：两个安装包
-        # 共用 AppId 会互装覆盖对方卸载登记
-        assert "{{ED2590E4-A968-4E8D-B7C4-75DFE012D0E9}" in webm_args
-        assert "{{3424d6cc-af3c-4383-8797-ab520b923aa6}" not in webm_args
-        # 文档是这条唯一标识的出处，两边必须一致（改一处即红）
-        doc = (ROOT / "docs" / "ONEDIR_PACKAGING.md").read_text(encoding="utf-8")
-        assert "ED2590E4-A968-4E8D-B7C4-75DFE012D0E9" in doc
+    def test_stage_order(self):
+        text = _text(BUILD_SCRIPT)
+        positions = []
+        for label, marker in RELEASE_STAGES:
+            assert marker in text, f"build_release.ps1 缺阶段 {label}（{marker}）"
+            positions.append((label, text.index(marker)))
+        ordered = [label for label, _pos in sorted(positions, key=lambda item: item[1])]
+        assert ordered == [label for label, _ in RELEASE_STAGES], (
+            f"发行阶段顺序被改坏：{ordered}（签名必须在打包/算哈希之前，清单在安装器之后）"
+        )
 
-    def test_chat_installer_gets_version_from_single_source(self):
-        text = _text(BUILDS["windows"])
-        # webm-chat 走 .iss 默认定义，但版本不能漏传：.iss 里 MyAppVersion 是
-        # 硬编码默认值，不传即与 pet/__init__.py 单一来源漂移
-        chat_args = _block(text, "$chat = @(")
-        assert "MyAppVersion" in chat_args
-        assert "$version" in chat_args
-        assert "ISCC.exe @chat" in text
-        # 版本仍从 pet/__init__.py 读，不许改成第二处硬编码
-        assert "__version__ = '([^']+)'" in text
+    def test_version_comes_from_single_source(self):
+        text = _text(BUILD_SCRIPT)
+        assert "gen_version_info.py --print-version" in text
+        # 安装器版本走 /D 注入，不读 .iss 里的硬编码默认值
+        assert "/DMyAppVersion=$Version" in text
+
+    def test_fails_fast_and_skips_zip_inside_build(self):
+        text = _text(BUILD_SCRIPT)
+        assert "$ErrorActionPreference = 'Stop'" in text
+        # portable zip 必须在签完 exe 之后自己打，不能交给 build_onedir 提前打
+        assert "-Variant release -SkipZip" in text
+
+    def test_signing_script_is_optional_when_certificate_missing(self):
+        sign = _text(ROOT / "scripts" / "sign_windows.ps1")
+        assert "DSH_SIGN_PFX_BASE64" in sign
+        assert "DSH_SIGN_PFX_PASSWORD" in sign
+        assert "signtool" in sign.lower()
+        # 无证书时跳过并 exit 0（P0 不阻塞未签名构建）
+        assert "exit 0" in sign
+
+
+class TestInstallerScriptDefaults:
+    """packaging/dsh-pet-voice-chat.iss 的默认值就是正式发行名。"""
+
+    def test_default_names_are_release_names(self):
+        iss = _text(ROOT / "packaging" / "dsh-pet-voice-chat.iss")
+        assert '#define MyAppShortName "dsh-pet-voice-chat"' in iss
+        assert '#define MyAppExeName "dsh-pet-voice-chat.exe"' in iss
+        assert '#define MyAppDir "..\\dist-onedir\\dsh-pet-voice-chat"' in iss
+        assert "OutputBaseFilename={#MyAppShortName}-setup" in iss
+
+    def test_silent_install_does_not_launch_app(self):
+        iss = _text(ROOT / "packaging" / "dsh-pet-voice-chat.iss")
+        postinstall = [line for line in iss.splitlines() if "postinstall" in line]
+        assert postinstall, "安装器应有一条安装完成后的启动入口"
+        assert all("skipifsilent" in line for line in postinstall), (
+            "静默安装（CI 冒烟 / 在线更新）不得自动拉起应用"
+        )
 
 
 # ------------------------------------------------------------ YAML 语法（可选）
@@ -606,7 +561,7 @@ class TestWorkflowYamlShape:
         assert isinstance(events, dict), "on: 必须是事件表（裸 on 被解析成 True 也要能取到）"
         return events
 
-    @pytest.mark.parametrize("path", [PR_TEST, *BUILDS.values()], ids=lambda p: Path(p).name)
+    @pytest.mark.parametrize("path", [PR_TEST, BUILD], ids=lambda p: Path(p).name)
     def test_parses_and_declares_expected_events(self, path):
         data = self._load(path)
         events = self._events(data)
@@ -614,50 +569,19 @@ class TestWorkflowYamlShape:
         assert "push" in events
         if path.name == "pr-test.yml":
             assert "pull_request" in events
+        else:
+            push = events["push"]
+            assert push.get("tags") == ["v*"], "发布工作流只认 v* tag 推送"
 
-    @pytest.mark.parametrize("path", [PR_TEST, *BUILDS.values()], ids=lambda p: Path(p).name)
+    @pytest.mark.parametrize("path", [PR_TEST, BUILD], ids=lambda p: Path(p).name)
     def test_raw_on_key_is_not_quoted_away(self, path):
         # 源码里必须是 `on:`（不写成 "on": / 'on':）——后者是无效事件表
         text = _text(path)
         assert "\non:" in text or text.startswith("on:")
 
     def test_dispatch_inputs_are_typed(self):
-        for path in [PR_TEST, *BUILDS.values()]:
+        for path in [PR_TEST, BUILD]:
             dispatch = self._events(self._load(path))["workflow_dispatch"]
             inputs = dispatch.get("inputs") or {}
             for key, spec in inputs.items():
                 assert spec.get("type") in {"string", "boolean"}, f"{path.name}:{key} 缺 type"
-
-
-class TestWindowsShardRunner:
-    """Windows 主套件分片执行器（2026-10-13，hosted runner AV 规避）的契约守卫。
-
-    背景：Windows CI 单进程整跑在 ~2/3 处反复 access violation（堆腐蚀签名，
-    漂移崩点；mac/Linux/本机不复现），分片（四个独立进程）两轮诊断零崩。
-    """
-
-    SHARD_STEP = "Pytest (main suite, Windows shards)"
-
-    def test_shard_step_exists_windows_only_and_runs_script(self):
-        step = _step_block(_text(PR_TEST), self.SHARD_STEP)
-        assert "python scripts/ci_shards.py" in _run_text(step)
-        assert "runner.os == 'Windows'" in _if_condition(step)
-
-    def test_monolithic_main_suite_skips_windows(self):
-        # 两个步骤合起来仍是「每端恰好一条主套件路径」
-        condition = _if_condition(_step_block(
-            _text(PR_TEST), TestPrTestCaptureAndFailureDiagnostics.MAIN_SUITE))
-        assert "runner.os != 'Windows'" in condition
-
-    def test_shard_script_ignores_parity_with_main_suite(self):
-        # 分片脚本里的忽略清单必须与主套件步骤同源同内容——漂移=漏跑一族
-        import importlib.util
-        spec = importlib.util.spec_from_file_location(
-            "ci_shards", ROOT / "scripts" / "ci_shards.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        run = _run_text(_step_block(
-            _text(PR_TEST), TestPrTestCaptureAndFailureDiagnostics.MAIN_SUITE))
-        for path in mod.IGNORES:
-            assert f"--ignore={path}" in run, f"主套件步骤缺 {path}"
-        assert len(mod.IGNORES) == 4 and len(set(mod.IGNORES)) == 4

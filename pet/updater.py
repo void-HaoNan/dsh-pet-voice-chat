@@ -254,17 +254,34 @@ def is_newer(latest_tag: str, current: str = APP_VERSION) -> bool:
     return version_parts(latest_tag) > version_parts(current)
 
 
+def _windows_installer_candidates(include_chat: bool) -> tuple[str, ...]:
+    """按优先级返回当前版本可接受的安装包资产名。
+
+    正式发行（2026-12-27 起）统一产出 ``dsh-pet-voice-chat-setup.exe``；旧版本
+    的变体资产名保留为回退，保证还没升级的客户端仍能发现后续版本。
+    """
+    if include_chat:
+        return (
+            'dsh-pet-voice-chat-setup.exe',
+            'dsh-pet-voice-chat-webm-chat-setup.exe',
+        )
+    # 无聊天变体已退出正式发行，只认旧名（不把带聊天的安装包推给 no-chat 构建）
+    return ('dsh-pet-voice-chat-webm-setup.exe',)
+
+
 def select_windows_installer(release: dict, *, include_chat: bool = True) -> dict | None:
     """按当前 Windows 构建变体选择 Inno Setup 安装包。"""
     if os.name != 'nt' or not isinstance(release, dict):
         return None
-    wanted = 'dsh-pet-voice-chat-webm-chat-setup.exe' if include_chat else 'dsh-pet-voice-chat-webm-setup.exe'
-    details = (release.get('asset_details') or {}).get(wanted)
-    if details is not None:
-        return details
-    url = (release.get('assets') or {}).get(wanted)
-    if url:
-        return _asset_details(wanted, url)
+    details_map = release.get('asset_details') or {}
+    assets_map = release.get('assets') or {}
+    for wanted in _windows_installer_candidates(include_chat):
+        details = details_map.get(wanted)
+        if details is not None:
+            return details
+        url = assets_map.get(wanted)
+        if url:
+            return _asset_details(wanted, url)
     return None
 
 

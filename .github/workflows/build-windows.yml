@@ -1,0 +1,152 @@
+# Windows 正式发行流水线（单平台；本仓库只发行 Windows 10/11 x64）。
+#
+# 触发：
+#   - push tag v*        → 全量构建 + 签名 + 安装器冒烟 + 清单校验 + 发布 Release + 提交 update.json 到 main
+#   - workflow_dispatch  → 全量构建（dry-run）；上传产物需显式打开 upload_artifact
+#
+# 唯一构建入口是 scripts/build_release.ps1（onedir release 变体 → 签 exe → portable zip →
+# ISCC 安装器 → 签安装器 → 安装器冒烟 → update.json 生成/校验）。工作流只负责环境、
+# 独立复核门禁与发布边界，不复制构建命令。角色帧序列（frameseq）不进安装包（由设置页
+# 按 packs-index.json 分件下载），所以这里不需要素材缓存/预转换步骤。
+name: Build Windows Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "要构建的 ref/SHA（缺省为触发事件的提交）"
+        required: false
+        type: string
+      upload_artifact:
+        description: "手动运行是否上传构建产物（默认 false；发布仍只在 tag 推送时发生）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # 手动 dispatch 可指定 source_ref；tag 推送检出该 tag 的提交（github.sha）。
+          ref: ${{ github.event.inputs.source_ref || github.sha }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        # requirements-build.txt 钉死 PyInstaller：发布产物只能由这一组合构建。
+        run: python -m pip install -r requirements.txt -r requirements-build.txt
+
+      - name: Record resolved source SHA
+        shell: bash
+        run: |
+          echo "resolved_sha=$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "ref=${{ github.ref }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record toolchain versions
+        shell: bash
+        run: |
+          echo "python: $(python --version 2>&1)" >> "$GITHUB_STEP_SUMMARY"
+          echo "node: $(node --version)" >> "$GITHUB_STEP_SUMMARY"
+          echo "pip_freeze:" >> "$GITHUB_STEP_SUMMARY"
+          pip freeze >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check release tag matches version
+        # 发布 tag 必须是 v<pet/__init__.py __version__>，不等直接红（单一来源）。
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: python scripts/gen_update_manifest.py --check-tag "${{ github.ref_name }}"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+          }
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($iscc) { Write-Host "ISCC: $($iscc.Source)" }
+          else { Write-Host "ISCC not on PATH; build_release.ps1 will resolve default install locations" }
+
+      - name: Build Windows release
+        # 签名证书缺失时 sign_windows.ps1 打印跳过并产出未签名包（P0 不阻塞）。
+        env:
+          DSH_SIGN_PFX_BASE64: ${{ secrets.DSH_SIGN_PFX_BASE64 }}
+          DSH_SIGN_PFX_PASSWORD: ${{ secrets.DSH_SIGN_PFX_PASSWORD }}
+          DSH_SIGN_TIMESTAMP_URL: ${{ secrets.DSH_SIGN_TIMESTAMP_URL }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_release.ps1
+
+      - name: Release gate
+        # 独立于构建脚本的第二道门：清单审核 + 运行时门禁 + 启动/--stop 冒烟。
+        run: python scripts/release_gate.py --app-dir dist-onedir/dsh-pet-voice-chat --smoke --report dist-onedir/release-gate.json
+
+      - name: Upload artifact
+        # 语义：tag 推送始终上传；手动 dispatch 必须显式打开 upload_artifact
+        # （即便手动运行选在 tag ref 上，默认 false 也不上传）。
+        if: github.event.inputs.upload_artifact == 'true' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-pet-voice-chat-windows
+          path: |
+            dist-onedir/dsh-pet-voice-chat-setup.exe
+            dist-onedir/dsh-pet-voice-chat-portable.zip
+            dist-onedir/SHA256SUMS.txt
+            update.json
+          if-no-files-found: error
+
+      - name: Publish Release
+        # 只有 push + tag 才发布；手动 dispatch（含在 tag ref 上手动跑）绝不发布。
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist-onedir/dsh-pet-voice-chat-setup.exe
+            dist-onedir/dsh-pet-voice-chat-portable.zip
+            dist-onedir/SHA256SUMS.txt
+            update.json
+
+      - name: Commit update.json to main
+        # 更新器从 jsDelivr @main/update.json 拉取清单，Release 资产只是备份；
+        # 不把清单提交回 main，已安装客户端就看不到新版本。
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp update.json "$RUNNER_TEMP/update.json"
+          git fetch origin main
+          git checkout -B main origin/main
+          cp "$RUNNER_TEMP/update.json" update.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- update.json; then
+            echo "update.json already up to date"
+            exit 0
+          fi
+          git add update.json
+          git commit -m "chore(release): update.json for ${GITHUB_REF_NAME}"
+          git push origin main

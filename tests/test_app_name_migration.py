@@ -99,11 +99,36 @@ def test_config_fallback_copies_when_new_dir_already_created(tmp_path):
 
 
 def test_variant_legacy_dir_names():
-    assert config_mod.legacy_app_dir_names("dsh-pet-voice-chat") == ("dsh-pet-standalone",)
+    # 正式发行收口后，正式名还要接管旧 webm-chat 安装包留下的带后缀目录
+    assert config_mod.legacy_app_dir_names("dsh-pet-voice-chat") == (
+        "dsh-pet-voice-chat-webm-chat",
+        "dsh-pet-standalone-webm-chat",
+        "dsh-pet-standalone",
+    )
     assert config_mod.legacy_app_dir_names("dsh-pet-voice-chat-webm-chat") == (
         "dsh-pet-standalone-webm-chat",
         "dsh-pet-standalone",
     )
+
+
+def test_release_dir_takes_over_old_variant_data_dir(tmp_path):
+    """正式名首次启动：接管旧 webm-chat 安装包留下的带后缀数据目录。"""
+    legacy = tmp_path / "dsh-pet-voice-chat-webm-chat"
+    (legacy / "sessions").mkdir(parents=True)
+    (legacy / "config.json").write_text(json.dumps({"pet_volume": 7}), encoding="utf-8")
+    (legacy / "sessions" / "s.json").write_text("{}", encoding="utf-8")
+
+    moved = config_mod.migrate_legacy_appdata_dirs(base=tmp_path, app_dir_name="dsh-pet-voice-chat")
+
+    new_dir = tmp_path / "dsh-pet-voice-chat"
+    assert moved is True
+    assert (new_dir / "config.json").is_file()
+    assert (new_dir / "sessions" / "s.json").is_file()
+    if sys.platform == "win32":
+        assert _is_alias(legacy), "旧变体目录应保留指向新目录的联接"
+    cfg = config_mod.Config(base=tmp_path)
+    assert cfg.dir == new_dir
+    assert cfg.data["pet_volume"] == 7
 
 
 def test_autostart_known_value_names_cover_legacy_and_new():
