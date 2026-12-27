@@ -26,6 +26,22 @@ IGNORES = [
 SHARDS = 4
 
 
+def _ensure_utf8_stdio() -> None:
+    """Windows 控制台/管道默认 cp1252：本脚本与 pytest 的中文输出会 UnicodeEncodeError。
+
+    workflow 里已设 PYTHONUTF8/PYTHONIOENCODING，这里再兜一层：即便在没设这两个
+    变量的本机 / 其它 runner 上跑分片，也不会因打印中文而崩（2026-12-27 CI 实测）。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None:
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
 def _collect_files() -> list[str]:
     """主套件收集序的测试文件清单（去重保序）。"""
     out = subprocess.run(
@@ -45,6 +61,7 @@ def _collect_files() -> list[str]:
 
 
 def main() -> int:
+    _ensure_utf8_stdio()
     files = _collect_files()
     total = len(files)
     # 按文件数均匀切片（收集序连续块——崩溃归因按「这片在收集序的哪段」可读）

@@ -246,6 +246,13 @@ class TestPrTestWorkflow:
         bridge = _run_text(_step_block(text, "Bridge import smoke"))
         assert "integrations/dsh-pet-bridge/verify_import.mjs" in bridge
 
+    def test_sets_utf8_env_for_windows_console(self):
+        # Windows runner 控制台默认 cp1252：pytest / ci_shards 的中文输出会
+        # UnicodeEncodeError（2026-12-27 CI 实测），必须在 job 级设 UTF-8 环境
+        live = _without_comments(_text(PR_TEST))
+        assert "PYTHONUTF8" in live
+        assert "PYTHONIOENCODING" in live
+
     def test_main_suite_runs_shards_and_keeps_pipefail(self):
         step = _step_block(_text(PR_TEST), "Pytest (main suite, Windows shards)")
         run = _run_text(step)
@@ -265,6 +272,13 @@ class TestPrTestWorkflow:
             assert path in run, f"webm lifecycle 步骤缺 {path}"
             assert (ROOT / path).is_file(), f"{path} 不存在"
         assert len(mod.IGNORES) == 4 and len(set(mod.IGNORES)) == 4
+
+    def test_shard_script_forces_utf8_stdio(self):
+        # 分片脚本自己打印中文（shard 标题/失败提示）：Windows cp1252 管道下会崩，
+        # 脚本自身也要兜一层 reconfigure（不只靠 workflow env）
+        source = _text(ROOT / "scripts" / "ci_shards.py")
+        assert "_ensure_utf8_stdio" in source
+        assert 'reconfigure(encoding="utf-8"' in source
 
     def test_pr_gate_never_swallows_failures_or_uploads_artifacts(self):
         text = _without_comments(_text(PR_TEST))
