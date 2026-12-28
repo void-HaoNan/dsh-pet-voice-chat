@@ -1,17 +1,17 @@
 {
-  "version": "0.1.0",
-  "html_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/tag/v0.1.0",
+  "version": "0.1.1",
+  "html_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/tag/v0.1.1",
   "notes": "",
   "assets": {
     "dsh-pet-voice-chat-setup.exe": {
       "fileName": "dsh-pet-voice-chat-setup.exe",
       "urls": [
-        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-setup.exe",
-        "https://gh-proxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-setup.exe",
-        "https://mirror.ghproxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-setup.exe"
+        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-setup.exe",
+        "https://gh-proxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-setup.exe",
+        "https://mirror.ghproxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-setup.exe"
       ],
-      "size": 227776772,
-      "sha256": "f9267b3482e9e38576ee5a36d6586c55ad05c3798a6fcec64dced6199d685bfc",
+      "size": 227826919,
+      "sha256": "5f8a850719918f1724654822ce2f1e4faa8e92eec4844b6e0f82646a2f6e72be",
       "platform": "windows",
       "kind": "installer",
       "variant": "release"
@@ -19,12 +19,12 @@
     "dsh-pet-voice-chat-portable.zip": {
       "fileName": "dsh-pet-voice-chat-portable.zip",
       "urls": [
-        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-portable.zip",
-        "https://gh-proxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-portable.zip",
-        "https://mirror.ghproxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.0/dsh-pet-voice-chat-portable.zip"
+        "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-portable.zip",
+        "https://gh-proxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-portable.zip",
+        "https://mirror.ghproxy.com/https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/download/v0.1.1/dsh-pet-voice-chat-portable.zip"
       ],
-      "size": 275608420,
-      "sha256": "912ca2c49387c8c7901edbe3c7e9bf9919775cf4aab44cae3f0ecc4c2ddd187c",
+      "size": 275609535,
+      "sha256": "7f9f3e51424bc91343b2ca8b2c3d3615b0cf34cf1a28c282680930ce9f050f60",
       "platform": "windows",
       "kind": "portable",
       "variant": "release"
