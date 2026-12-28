@@ -29,9 +29,15 @@ def test_missing_dir_falls_back_to_catalog_constant(tmp_path, monkeypatch):
     assert names == list(catalog.CLICKS)
 
 
-def test_builtin_character_discovers_real_names():
+def test_builtin_character_discovers_real_names(monkeypatch):
     """内置角色（shenshen）：读到真实素材名而非过期常量——
-    守住「catalog.CLICKS 字面量与磁盘真实文件名已漂移」的回归。"""
+    守住「catalog.CLICKS 字面量与磁盘真实文件名已漂移」的回归。
+
+    本机装了角色动画包（%APPDATA%/characters/shenshen）时，
+    resolve_character_video_dir 会指向包目录（帧序列布局，没有 click 子目录），
+    所以先屏蔽外部角色目录，只验证内置 webm 素材。
+    """
+    monkeypatch.setattr(catalog, "external_character_dirs", lambda: [])
     names = _discover_click_names(catalog.DEFAULT_CHARACTER)
     click_dir = catalog.resolve_character_video_dir(catalog.DEFAULT_CHARACTER) / "click"
     expected = sorted(

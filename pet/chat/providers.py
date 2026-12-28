@@ -156,11 +156,30 @@ def build_browser_headers(extra: dict | None = None) -> dict[str, str]:
     return headers
 
 
+def _invalid_api_key_message(api_key) -> str:
+    """API Key 只能放进 ASCII HTTP 头：含中文等非 ASCII 字符时给出可读提示。
+
+    此前这类 Key 会在 http.client 里抛 ``UnicodeEncodeError``（ValueError 子类），
+    被兜底成「API 地址无效：'latin-1' codec can't encode ...」，误导用户去改地址。
+    """
+    key = str(api_key or '')
+    if not key:
+        return ''
+    try:
+        key.encode('latin-1')
+    except UnicodeEncodeError:
+        return 'API Key 含非法字符（中文等非 ASCII 字符），请重新填写'
+    return ''
+
+
 def test_connection(config, timeout: float = 10.0):
     """发送一个最小的非流式请求验证端点连通性（含 TLS 校验）。
     返回 (ok: bool, message: str)，供设置界面"测试连接"使用，不写入任何状态。
     不带 thinking / reasoning_effort（严格校验或推理服务会 400），max_tokens 用 8
     （部分服务拒绝 1 token 的请求）。"""
+    bad_key = _invalid_api_key_message(getattr(config, 'api_key', ''))
+    if bad_key:
+        return False, bad_key
     try:
         endpoint = normalize_chat_endpoint(config.base_url, config.chat_path)
         payload = {'model': config.model, 'messages': [{'role': 'user', 'content': 'ping'}], 'max_tokens': 8, 'stream': False}
@@ -531,6 +550,9 @@ def fetch_model_list(config, *, capability: str = 'chat', timeout: float = MODEL
     api_key = str(getattr(config, 'api_key', '') or '').strip()
     if not api_key:
         return ModelListResult(False, [], '未配置 API Key：请先填写 API Key 再获取模型列表', capability)
+    bad_key = _invalid_api_key_message(api_key)
+    if bad_key:
+        return ModelListResult(False, [], bad_key, capability)
     endpoint = normalize_models_endpoint(base_url)
     if not endpoint:
         return ModelListResult(False, [], 'API 地址无效：请先填写 API 地址', capability)
@@ -1033,6 +1055,8 @@ class OpenAICompatibleProvider:
             return False
 
     def _open(self,payload,config,accept):
+        bad_key=_invalid_api_key_message(config.api_key)
+        if bad_key: raise ProviderError(bad_key)
         endpoint=normalize_chat_endpoint(config.base_url,config.chat_path)
         headers=build_browser_headers({'Content-Type':'application/json','Accept':accept})
         if config.api_key: headers['Authorization']=f'Bearer {config.api_key}'

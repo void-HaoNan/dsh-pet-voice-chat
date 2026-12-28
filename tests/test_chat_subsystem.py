@@ -521,12 +521,13 @@ def test_no_chat_packaging_uses_isolated_entrypoint():
     no_chat_entry = Path("packaging/pet_entry_no_chat.py").read_text(encoding="utf-8")
     assert "main(enable_chat=False)" in no_chat_entry
     # spec 是构建产物（*.spec 已 gitignore）；干净检出时不存在则跳过，
-    # 存在时（本机构建过）校验无 Chat 变体必须排除 pet.chat。
+    # 存在时（本机构建过）校验：无 Chat 变体必须排除 pet.chat，chat 变体走 pet_entry.py。
+    # 注意 `dsh-pet-voice-chat.spec` 自 release 变体（2026-12-27）起是 chat 版
+    # （Name=dsh-pet-voice-chat + pet_entry.py），不再是旧 webm 变体名。
     for spec_name in (
-        "dsh-pet-voice-chat.spec",
-        "dsh-pet-voice-chat-hd.spec",
-        "dsh-pet-voice-chat-gif.spec",
         "dsh-pet-voice-chat-webm.spec",
+        "dsh-pet-voice-chat-gif.spec",
+        "dsh-pet-voice-chat-hd.spec",
     ):
         spec_path = Path(spec_name)
         if not spec_path.is_file():
@@ -534,7 +535,11 @@ def test_no_chat_packaging_uses_isolated_entrypoint():
         spec = spec_path.read_text(encoding="utf-8")
         assert "pet_entry_no_chat.py" in spec
         assert "'pet.chat'" in spec
-    for spec_name in ("dsh-pet-voice-chat-gif-chat.spec", "dsh-pet-voice-chat-webm-chat.spec"):
+    for spec_name in (
+        "dsh-pet-voice-chat.spec",
+        "dsh-pet-voice-chat-gif-chat.spec",
+        "dsh-pet-voice-chat-webm-chat.spec",
+    ):
         spec_path = Path(spec_name)
         if not spec_path.is_file():
             continue
@@ -2598,6 +2603,32 @@ def test_connection_test_reports_certificate_hint(monkeypatch):
     ok, msg = test_connection(ProviderConfig("t"))
     assert ok is False
     assert "跳过 SSL 证书验证" in msg
+
+
+def test_non_ascii_api_key_reports_readable_error():
+    """API Key 含中文等非 ASCII 字符时不能误报成「API 地址无效」。
+
+    真实场景：钥匙串里残留脏值（单字符「审」）时，http.client 把 Authorization 头
+    编码成 latin-1 失败抛 UnicodeEncodeError（ValueError 子类），此前被兜底成
+    「API 地址无效：'latin-1' codec can't encode ...」，误导用户去改地址。
+    """
+    from pet.chat.providers import (OpenAICompatibleProvider, fetch_model_list,
+                                    test_connection)
+
+    cfg = ProviderConfig("t", base_url="https://api.deepseek.com", api_key="审")
+    ok, msg = test_connection(cfg)
+    assert ok is False
+    assert "API Key 含非法字符" in msg
+    assert "API 地址无效" not in msg
+
+    provider = OpenAICompatibleProvider()
+    with pytest.raises(ProviderError) as excinfo:
+        list(provider.stream([{"role": "user", "content": "hi"}], cfg, threading.Event()))
+    assert "API Key 含非法字符" in str(excinfo.value)
+
+    result = fetch_model_list(cfg)
+    assert result.ok is False
+    assert "API Key 含非法字符" in result.error
 
 
 
