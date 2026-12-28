@@ -84,6 +84,16 @@ def test_resolve_llm_provider_carries_web_search_settings(qapp, keys):
     assert provider.web_search.engine == "tavily"
 
 
+def test_resolve_llm_provider_rejects_non_ascii_api_key(qapp, keys):
+    """钥匙串脏值（如单字符「审」）应在构建语音服务时就报可读错误，
+    而不是等用户说话后弹「语音回复出问题：'latin-1' codec can't encode ...」。"""
+    keys["provider/openai-main"] = "审"
+    with pytest.raises(factory.VoiceChatUnavailable) as excinfo:
+        factory.resolve_llm_provider(StubConfig())
+    assert "API Key 含非法字符" in str(excinfo.value)
+    assert "模型与 API" in str(excinfo.value)
+
+
 def test_resolve_llm_provider_without_web_search_attribute_still_works(qapp, keys):
     class Minimal(StubConfig):
         def chat_settings(self):

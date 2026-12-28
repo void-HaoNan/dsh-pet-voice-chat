@@ -156,7 +156,7 @@ def build_browser_headers(extra: dict | None = None) -> dict[str, str]:
     return headers
 
 
-def _invalid_api_key_message(api_key) -> str:
+def invalid_api_key_message(api_key) -> str:
     """API Key 只能放进 ASCII HTTP 头：含中文等非 ASCII 字符时给出可读提示。
 
     此前这类 Key 会在 http.client 里抛 ``UnicodeEncodeError``（ValueError 子类），
@@ -177,7 +177,7 @@ def test_connection(config, timeout: float = 10.0):
     返回 (ok: bool, message: str)，供设置界面"测试连接"使用，不写入任何状态。
     不带 thinking / reasoning_effort（严格校验或推理服务会 400），max_tokens 用 8
     （部分服务拒绝 1 token 的请求）。"""
-    bad_key = _invalid_api_key_message(getattr(config, 'api_key', ''))
+    bad_key = invalid_api_key_message(getattr(config, 'api_key', ''))
     if bad_key:
         return False, bad_key
     try:
@@ -550,7 +550,7 @@ def fetch_model_list(config, *, capability: str = 'chat', timeout: float = MODEL
     api_key = str(getattr(config, 'api_key', '') or '').strip()
     if not api_key:
         return ModelListResult(False, [], '未配置 API Key：请先填写 API Key 再获取模型列表', capability)
-    bad_key = _invalid_api_key_message(api_key)
+    bad_key = invalid_api_key_message(api_key)
     if bad_key:
         return ModelListResult(False, [], bad_key, capability)
     endpoint = normalize_models_endpoint(base_url)
@@ -1055,7 +1055,7 @@ class OpenAICompatibleProvider:
             return False
 
     def _open(self,payload,config,accept):
-        bad_key=_invalid_api_key_message(config.api_key)
+        bad_key=invalid_api_key_message(config.api_key)
         if bad_key: raise ProviderError(bad_key)
         endpoint=normalize_chat_endpoint(config.base_url,config.chat_path)
         headers=build_browser_headers({'Content-Type':'application/json','Accept':accept})

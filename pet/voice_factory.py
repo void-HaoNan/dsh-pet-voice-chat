@@ -260,10 +260,16 @@ def _choice_setting(value, allowed, default):
 def resolve_llm_provider(config, *, secrets=None, log=print):
     """构建语音对话用 ProviderConfig：当前 chat active provider 优先，遗留 DeepSeek 兜底。"""
     from pet.chat.models import REASONING_EFFORTS, THINKING_MODES, ProviderConfig
+    from pet.chat.providers import invalid_api_key_message
 
     provider = _chat_active_provider(config)
     if provider is not None:
         key = _provider_api_key(config, provider, secrets)
+        bad_key = invalid_api_key_message(key)
+        if bad_key:
+            # 早失败：钥匙串脏值（如单字符「审」）会让语音回合在 LLM 请求处抛
+            # latin-1 编码错误；构建语音服务时就明确告诉用户去哪重填。
+            raise VoiceChatUnavailable(f"{bad_key}（设置页「模型与 API」）")
         if key:
             resolved = ProviderConfig(
                 str(getattr(provider, "provider_id", "") or "deepseek"),
