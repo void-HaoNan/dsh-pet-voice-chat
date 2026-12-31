@@ -18,7 +18,7 @@
   - Qwen3-ASR：`Qwen/Qwen3-ASR-0.6B`，落盘到 `<数据目录>/models/qwen3-asr-0.6b`。
 - **运行库不随核心安装包分发**：核心安装包不携带语音 ML 运行时（`faster-whisper` / `ctranslate2` / `torch` / `transformers` / `qwen-asr`）。
   - 源码 / 开发环境：执行 `pip install -r requirements-voice-packs.txt`（或至少 `pip install faster-whisper`）。
-  - 核心安装包：可在 **设置 → 语音对话 → 语音识别 → 本地识别服务（高级）→ 本地服务目录** 指向一个已带运行时的本地识别服务目录（含 `runtime/python(.exe)`、`server.py`、`start_asr.bat` 等入口之一），或改用豆包云识别。
+  - 核心安装包：可在 **设置 → 语音对话 → 语音识别 → 本地识别服务（高级）→ 本地服务目录** 指向一个已带运行时的本地识别服务目录（含 `runtime/python(.exe)`、`server.py`、`start_asr.bat` 等入口之一），或改用豆包云识别。已有模型时把「模型目录」指向模型目录（或其上级）即可直接导入，不必重新下载（安装版实测 `%LOCALAPPDATA%\dsh-pet-voice-chat\models\qwen3-asr-0.6b` 自动发现并成功转写）。
 - **自动查找模型目录**（设置页「本地识别服务（高级）→ 模型目录」手填优先）：
   - faster-whisper：
     1. 设置页「模型目录」手填路径；

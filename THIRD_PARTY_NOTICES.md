@@ -14,7 +14,7 @@ notices in `android/NOTICE.txt`; its build includes these notices in the APK.
   - `assets/sounds/duck/Ya2.mp3`
 - **Origin / Source Repository**: [MeteorNOX/DeepSeek-Balance-Whale-Widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)
 - **License**: MIT License（正文见本节末尾）
-- **分发方式**（2026-10-17 起）：这两个文件随桌面三端产物与 APK 一起分发，**本节
+- **分发方式**（2026-10-17 起）：这两个文件随 Windows 桌宠产物（安装包/便携包/onedir）与 APK 一起分发，**本节
   连同下面的 MIT 正文也随之分发**——桌面 onedir 包落 `_internal/THIRD_PARTY_NOTICES.md`
   （同目录还有项目自身的 `LICENSE`），APK 落资产根。把 mp3 打进包、把声明留在源码
   仓库，不构成「许可正文随复制件分发」。
@@ -213,8 +213,8 @@ SOFTWARE.
   控制台程序，由它在系统层（ETW）采集显卡 Present 事件——本应用不自己实现采集
 - **分发方式与边界**：**不装 MSI、不注册服务、不装驱动、不写注册表**。只在用户
   自己打开「游戏帧率」指标、且存在采集目标时，它才作为子进程按需启动；关闭开关、
-  目标消失或桌宠退出即收口。仅 Windows 打包变体携带它（macOS / Linux 包里没有这个
-  目录），非 Windows 平台上这一段按「不支持」呈现
+  目标消失或桌宠退出即收口。仅 Windows 打包产物携带它（正式发行仅 Windows；macOS / Linux
+  源码运行时没有这个目录），非 Windows 平台上这一段按「不支持」呈现
 - **安装包里的位置**：随 onedir 产物落在 `_internal/resources/presentmon/`，安装器
   整目录拷贝，因此 `LICENSE.txt` 与二进制一同随包分发（MIT 要求的声明随附）
 - **升级路径**：换版本必须同时改 `pet/island/game_fps.py` 的 `BACKEND_EXE_NAME`、
@@ -332,14 +332,13 @@ headless，本机两个发行名同版本并存、都提供 `cv2` 顶层模块�
   https://github.com/gradle/gradle 。Wrapper JAR 与分发 ZIP 按官方摘要校验。
 - Apache-2.0 全文：`android/LICENSE-APACHE-2.0.txt`，随 APK 分发。
 - APK 资产里同时分发本文件（`THIRD_PARTY_NOTICES.md`）与 `android/NOTICE.txt`：
-  第 1 节的点击音 MIT 正文因此随 APK 一起走（见
-  `scripts/export_android_assets.py::copy_notices`，2026-10-17 起）。
+  第 1 节的点击音 MIT 正文因此随 APK 一起走（Android 端导出脚本，2026-10-17 起；Android 端已不在本仓库维护）。
 - 手机使用的 WebP 动画与图标由第 2 节角色素材派生，继续保留其署名和
-  个人非商业使用限制。工具与验收说明见 [Android 文档](docs/ANDROID.md)。
+  个人非商业使用限制。
 
 ---
 
-## 10. 记忆语义模型 bge-small-zh-v1.5（ONNX int8，随三端包分发）
+## 10. 记忆语义模型 bge-small-zh-v1.5（ONNX int8，随安装包分发）
 
 - **随包模型 Files**（`resources/memory_models/`，共 24.4 MB / 23.3 MiB）：
 
@@ -371,9 +370,9 @@ headless，本机两个发行名同版本并存、都提供 `cv2` 顶层模块�
 - **校验**：`resources/memory_models/manifest.json` 记录逐文件大小与 SHA256；运行期
   `EmbeddingEncoder` 校验清单，构建期 `scripts/verify_bundle_runtime.py` 在
   `--environment`（源目录）与 `--app-dir`（产物载荷）两处按「存在 + 大小 + SHA256」
-  硬门校验（失败退出码 6），三端构建脚本通过 `--add-data` 打包该目录。
+  硬门校验（失败退出码 6），构建脚本（Windows）通过 `--add-data` 打包该目录。
 - **运行时依赖**：`onnxruntime`（MIT，见第 7 节）、`tokenizers`（Apache-2.0，
-  `requirements.txt` 显式声明；PyInstaller 三端 `--collect-all tokenizers`）、
+  `requirements.txt` 显式声明并钉 `<1`（1.0 移除 `Tokenizer.encode`，会导致语义记忆降级 BM25）；PyInstaller 构建 `--collect-all tokenizers`）、
   `numpy`（BSD-3-Clause，见第 7 节）。
 
 ### MIT License Text

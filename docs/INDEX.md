@@ -6,7 +6,7 @@
 
 | 文档 | 内容 | 何时必读 |
 |---|---|---|
-| [README.md](../README.md) | 项目定位、快速开始、架构、设置速览、全局快捷键、隐私与打包入口。 | 第一次接触项目。 |
+| [README.md](../README.md) | 项目定位、Windows 安装/下载与更新、快速开始、架构、设置速览、全局快捷键、隐私与打包发布入口。 | 第一次接触项目。 |
 | [AGENTS.md](../AGENTS.md) | 工程指南：核心红线、模块边界（语音上下文/时间、统一记忆策略与向量召回、聊天安全与重试、插件提案/事件/状态互操作）、行为不变量、设计/文档入口、测试与验证纪律。 | 改任何代码前。 |
 | [CONTEXT.md](../CONTEXT.md) | 桌宠体验领域词表（设置/菜单/气泡/Overlay 等共享语义）。 | 改设置/菜单/交互语义前。 |
 | [LOCAL-ASR-安装指引.md](../LOCAL-ASR-安装指引.md) | 本地 faster-whisper / Qwen3-ASR 安装、模型目录与状态含义。 | 排查本地识别组件/模型/启动时。 |
@@ -23,7 +23,7 @@
 |---|---|---|
 | [DESIGN-SPEC.html](DESIGN-SPEC.html) | **UI 设计规范**：深浅色 token、字号/间距/圆角/控件/动效，以及首次向导、气泡、设置窗口的交互与版式基线。代码侧 token 源为 `pet/ui_tokens.py` 与 `pet/settings_theme_qss.py`。 | 改任何界面/视觉/动效前。 |
 | [SETTINGS-CHANGE-GATES.md](SETTINGS-CHANGE-GATES.md) | 设置准入、侧栏域职责边界、配置键规则、行与浮层布局口径、测试入口与准出。 | 新增/移动/修改任何设置行、配置键或功能模块前。 |
-| [ONEDIR_PACKAGING.md](ONEDIR_PACKAGING.md) | 三端 onedir、资源与合规随包、hidden-import 与产物门禁、本地语音组件分发、应用/插件更新、安装器与发布命令。 | 改构建脚本、打包、更新器、发布/合规前。 |
+| [ONEDIR_PACKAGING.md](ONEDIR_PACKAGING.md) | Windows 单平台 onedir（`release` 变体）、资源与合规随包、hidden-import 与产物门禁、帧序列不随包、冻结自检、本地语音组件分发、应用/插件更新、安装器与发布命令。 | 改构建脚本、打包、更新器、发布/合规前。 |
 | [PACKAGING_AND_DEPENDENCY_STRATEGY.md](PACKAGING_AND_DEPENDENCY_STRATEGY.md) | Windows 单平台发行策略（单变体收口、CI 流水线、签名、更新清单、发布门禁）与外部依赖安装策略（分层、统一组件清单、语音运行时包、校验/续传/卸载）。 | 制定/实施打包与外部组件下载安装方案前。 |
 | [ADDING-A-TTS-PROVIDER.md](ADDING-A-TTS-PROVIDER.md) | 新增 TTS provider（`pet/tts` 注册表与语音对话流式 provider）。 | 接入新 TTS 或排查 TTS 后端时。 |
 | [AGENT_LINK_PROTOCOL.md](AGENT_LINK_PROTOCOL.md) | Agent 联动 JSONL 协议与事件字段。 | 改 Agent 联动/桥接时。 |

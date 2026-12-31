@@ -3,12 +3,12 @@
 ## 1. 构建产物与平台
 
 - **正式发行只做 Windows 10/11 x64 单平台**（决策与依赖策略见 `docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md`）：CI 只构建 `release` 变体，产出 `dsh-pet-voice-chat-setup.exe`（Inno Setup 安装器）与 `dsh-pet-voice-chat-portable.zip`（便携包）。`webm-chat` / `webm` / `gif-chat` / `gif` 变体保留脚本供内部调试，不再进正式发行。
-- `release` 变体 = 原 `webm-chat` 能力集（WebM 素材 + AI 聊天），但构建名统一为正式名 `dsh-pet-voice-chat`：exe 名、数据目录 `%APPDATA%\dsh-pet-voice-chat`、自启值名、日志名、安装器名同源；正式版首次启动会接管旧 webm-chat 安装包留下的 `%APPDATA%\dsh-pet-voice-chat-webm-chat` 数据目录。
+- `release` 变体 = 原 `webm-chat` 能力集（WebM 素材 + AI 聊天），但构建名统一为正式名 `dsh-pet-voice-chat`：exe 名、数据目录 `%APPDATA%\dsh-pet-voice-chat`、自启值名、日志名、安装器名同源；正式版首次启动会接管旧 webm-chat 安装包留下的 `%APPDATA%\dsh-pet-voice-chat-webm-chat` 数据目录（迁移链还包含 `dsh-pet-standalone-webm-chat` 与更早的 `dsh-pet-standalone`）。
 - 核心 onedir 由 PyInstaller 自带 CPython 运行时与依赖，不依赖系统 Python；语音 ML 运行时（faster-whisper / qwen-asr / torch / transformers 等）不随核心包分发，`requirements-voice-packs.txt` 仅用于开发环境与本地引擎调试。
 - **角色帧序列（frameseq）不随包**：帧序列是 106 段 webm 逐帧解码的无损 WebP（~2 万帧、1.4 GB），改由设置页按 `packs-index.json` 的 core/extra 分件下载；安装包只带源 webm 视频（~54 MB，未装素材包时回退播放）。`build_onedir.ps1` 用 `robocopy /XD frameseq` 暂存 `assets\characters`（暂存树 `build\bundle-assets\characters`），构建不再调用 `check_frameseq_bundle.py`（该脚本保留给打角色包时校验素材源）。产物总大小上限 `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`。
 - 本地语音模型（faster-whisper / Qwen3）与 GPT-SoVITS 整合包由用户在首次向导或「模型与 API」的组件状态卡确认后从外部源（hf-mirror / huggingface）下载，存用户数据目录。
 - 构建脚本：`scripts/build_onedir.ps1`（Windows，默认 `-Variant release`；`webm-chat` / `webm` / `gif-chat` / `gif` 为内部变体）；`scripts/build_linux.sh`、`scripts/build_macos.sh` 为历史保留脚本，不参与发行。chat 变体与 no-chat 变体（no-chat 用 `--exclude-module pet.chat`）。旧 webm 变体安装器 AppId 为 `{ED2590E4-A968-4E8D-B7C4-75DFE012D0E9}`（与正式安装器 `{3424d6cc-af3c-4383-8797-ab520b923aa6}` 不同，不能共用）。
-- 正式发行编排：`scripts/build_release.ps1`（onedir release 构建 → 签 exe → portable zip → ISCC 安装器 → 签安装器 → `scripts/verify_installer.ps1` 安装/自检/静默卸载冒烟 → `scripts/gen_update_manifest.py --write/--check` 生成并校验 `update.json` 与 `SHA256SUMS.txt`）；CI 入口 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 Release 并把 `update.json` 提交回 master；手动 dispatch 只构建不发布），PR 门禁为 `.github/workflows/pr-test.yml`（ruff + `scripts/ci_shards.py` 分片）。
+- 正式发行编排：`scripts/build_release.ps1`（onedir release 构建 → 签 exe → portable zip → ISCC 安装器 → 签安装器 → `scripts/verify_installer.ps1` 安装/自检/静默卸载冒烟 → `scripts/gen_update_manifest.py --write/--check` 生成并校验 `update.json` 与 `SHA256SUMS.txt`）；CI 入口 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 Release 并把 `update.json` 提交回 master；手动 dispatch 只构建不发布），PR 门禁为 `.github/workflows/pr-test.yml`（ruff + `scripts/ci_shards.py` 分片）。已发布 `v0.1.0`（2026-12-27）与 `v0.1.1`（2026-12-28），`update.json` 当前为 `0.1.1`（资产含 `dsh-pet-voice-chat-setup.exe`、`dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`）。
 - 版本与签名：版本唯一来源 `pet/__init__.py::__version__`，发布 tag 必须等于 `v<version>`；`scripts/gen_version_info.py` 生成 PyInstaller `--version-file`（`FileVersion` / `ProductVersion` / 中文产品名）；`scripts/sign_windows.ps1` 在提供 `DSH_SIGN_PFX_BASE64` / `DSH_SIGN_PFX_PASSWORD` 时签名并校验，否则打印跳过、产出未签名包（P0 不阻塞）。
 - 冻结自检：`<exe> --self-check [--self-check-out report.json]`（`packaging/frozen_selfcheck.py`）在冻结进程内验证关键运行时 import、随包资源与 ffmpeg，安装器冒烟与 CI 都调用它。
 - 产物校验命令：
@@ -21,18 +21,18 @@
 
 ### 1.1 必须显式 hidden-import 的模块
 
-三端脚本的 `--hidden-import` 与 `scripts/verify_bundle_runtime.py::BUNDLED_APP_MODULES` 必须逐项一致（`tests/test_new_modules_packaging.py` 守卫）。当前清单：
+Windows 构建脚本（`scripts/build_onedir.ps1`）的 `--hidden-import` 与 `scripts/verify_bundle_runtime.py::BUNDLED_APP_MODULES` 必须逐项一致（`tests/test_new_modules_packaging.py` 守卫）。当前清单：
 
 `dsh_pet_voice_chat.gpu_gate`、`dsh_pet_voice_chat.asr_filter`、`pet.onboarding_wizard`、`pet.voice_components`、`pet.voice_fallback`、`pet.voice_fallback_dialog`、`pet.settings_environment`、`pet.settings_draft`、`pet.settings_memory_domain`、`pet.settings_plugins_domain`、`pet.plugin_card`、`pet.plugin_settings_dialog`、`pet.plugin_update_panel`、`pet.voice_component_ui`、`pet.voice_component_consent`、`pet.provider_templates`、`pet.memory.service`、`pet.memory.store`、`pet.memory.migrate`、`pet.memory.policy`、`pet.memory.retrieval`、`pet.memory.embedding`、`pet.memory.extract`、`pet.memory.consolidate`、`pet.memory.scheduler`、`pet.memory.sinks`、`pet.memory.voice_adapter`。
 
-仅 chat 变体要求（`CHAT_APP_MODULES`）：`pet.chat.ai_context`、`pet.chat.http_pool`。Windows 专属兜底：`win32ctypes.pywin32.win32cred`（keyring 后端依赖）。只有经 `importlib` / 字符串模块名动态加载、或运行时 seam 挂载导致 PyInstaller 静态分析收不全的模块，才必须同步三端脚本与门禁清单；普通静态 `from` 导入（包括函数体内静态 `from pet.tts.weights_sync import ...`）会被 PyInstaller 自动跟随收录。非 provider 的 `pet/tts/` 辅助模块（如 `weights_sync.py`）不要放进 `pet/tts/__init__.py` 注册列表。
+仅 chat 变体要求（`CHAT_APP_MODULES`）：`pet.chat.ai_context`、`pet.chat.http_pool`。Windows 专属兜底：`win32ctypes.pywin32.win32cred`（keyring 后端依赖）。只有经 `importlib` / 字符串模块名动态加载、或运行时 seam 挂载导致 PyInstaller 静态分析收不全的模块，才必须同步构建脚本与门禁清单；普通静态 `from` 导入（包括函数体内静态 `from pet.tts.weights_sync import ...`）会被 PyInstaller 自动跟随收录。非 provider 的 `pet/tts/` 辅助模块（如 `weights_sync.py`）不要放进 `pet/tts/__init__.py` 注册列表。
 
 ### 1.2 随包资源与合规
 
 - `--add-data` 固定项：`assets/icon.ico`、`assets/sounds`、`assets/chat`、`assets/big_blue_fat_fish`、`pet/menu_templates`、`pet/persona_presets`、`integrations`、`resources/memory_models`（bge-small-zh int8 ONNX + tokenizer，SHA256/大小门禁）、`resources/rapidocr_models` 与 rapidocr 配置、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`PRIVACY.md`、`TRADEMARK.md`、`THIRD_PARTY_BUNDLE.md`。
 - 产物门禁 `verify_bundle_runtime.py` 必须通过：核心运行时模块存在（缺项退出码 4）、合规文件非空、memory 模型资源通过（退出码 6）、禁止 ML 模块/目录进入冻结产物（`faster_whisper` / `ctranslate2` / `torch` / `transformers` / `qwen_asr` 等，退出码 7）、桥接插件 `integrations/dsh-pet-bridge/package.json` 零运行时依赖。
-- 三条构建脚本都校验 LICENSE / THIRD_PARTY_NOTICES.md 随包；新增第三方依赖须同步 `THIRD_PARTY_NOTICES.md` 与 `THIRD_PARTY_BUNDLE.md`（`tests/test_packaging_keyring_notices.py`、`tests/test_verify_rapidocr_models.py` 守卫）。
-- 运行期窗口图标清单（`pet/application_icon.py::APPLICATION_ICON_RELATIVE_PATH`）通过 `--add-data` 把 `assets/icon.ico` 打进三端产物，窗口/设置窗标题栏图标由 `load_application_icon()` 读取；三端脚本接线与安装器图标由 `tests/test_application_icon.py` 守卫。
+- 构建脚本（Windows 的 `build_onedir.ps1`；历史保留的 `build_linux.sh` / `build_macos.sh` 同口径）校验 LICENSE / THIRD_PARTY_NOTICES.md 随包；新增第三方依赖须同步 `THIRD_PARTY_NOTICES.md` 与 `THIRD_PARTY_BUNDLE.md`（`tests/test_packaging_keyring_notices.py`、`tests/test_verify_rapidocr_models.py` 守卫）。
+- 运行期窗口图标清单（`pet/application_icon.py::APPLICATION_ICON_RELATIVE_PATH`）通过 `--add-data` 把 `assets/icon.ico` 打进 Windows 产物，窗口/设置窗标题栏图标由 `load_application_icon()` 读取；构建脚本接线与安装器图标由 `tests/test_application_icon.py` 守卫。
 
 ### 1.3 Windows 安装器
 
@@ -43,7 +43,7 @@
 
 ### 1.4 本地语音组件（运行时下载，不随包）
 
-- `pet/voice_components.py` 为单一来源：faster-whisper 模型落 `<数据目录>/models/faster-whisper-large-v3-turbo`，Qwen3 模型落 `<数据目录>/models/qwen3-asr-0.6b`，GPT-SoVITS 整合包落 `<数据目录>/packs/tts-gpt-sovits` 或在设置中手填的已有目录。
+- `pet/voice_components.py` 为单一来源：faster-whisper 模型落 `<数据目录>/models/faster-whisper-large-v3-turbo`，Qwen3 模型落 `<数据目录>/models/qwen3-asr-0.6b`（安装版实测在 `%LOCALAPPDATA%\dsh-pet-voice-chat\models`，自动查找列表已含该路径），GPT-SoVITS 整合包落 `<数据目录>/packs/tts-gpt-sovits` 或在设置中手填的已有目录（目录导入：`voice_chat_tts_service_dir` 指向含 `api_v2.py` + `runtime/python.exe` 的目录即识别为就绪）。
 - 安装：`VoiceComponentJob` 后台线程下载（`.part` 续传、声明大小校验、磁盘空间预检、原子替换），进度/取消/失败通过纯 Python 队列回传；GUI 侧 `VoiceComponentStatus` + `ComponentConsentDialog` 负责许可确认与展示。就绪判定只走 `component_ready()`；本地模型发现同时兼容既有模型缓存目录。
 
 ## 2. 更新与分发

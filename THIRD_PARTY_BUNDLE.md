@@ -1,6 +1,6 @@
 ﻿# 随包第三方组件、模型与许可清单
 
-本文件汇总**公开核心安装包/便携包/三端 onedir 产物**中随包分发的第三方组件、模型与素材及其许可口径，便于用户在安装目录内直接查阅。各依赖的完整许可正文与上游声明以 `THIRD_PARTY_NOTICES.md`、各依赖 wheel 内的许可文件以及 `resources/*/LICENSE*` / `NOTICE.md` 为准。
+本文件汇总**公开核心安装包/便携包/Windows onedir 产物**中随包分发的第三方组件、模型与素材及其许可口径，便于用户在安装目录内直接查阅。各依赖的完整许可正文与上游声明以 `THIRD_PARTY_NOTICES.md`、各依赖 wheel 内的许可文件以及 `resources/*/LICENSE*` / `NOTICE.md` 为准。
 
 > 范围说明：语音 ML 大模型（Qwen3-ASR、faster-whisper、GPT-SoVITS）与私有直播插件 `dsh-pet-live` **不随公开核心包分发**；语音组件由用户在确认许可后从外部下载/安装，插件由独立渠道单独分发。下表中“不随核心包”的条目仅用于说明边界。
 
@@ -30,14 +30,14 @@
 | numpy | 数值计算 / 图像与向量运算 | BSD-3-Clause | OCR 与语义记忆直接使用 |
 | opencv-python-headless（`cv2`） | OCR 图像预处理 | Apache-2.0 | 随包 |
 | omegaconf | rapidocr 配置容器 | BSD-3-Clause | 随包 |
-| tokenizers | 记忆语义模型分词器 | Apache-2.0 | 随包（不携带 transformers） |
+| tokenizers | 记忆语义模型分词器 | Apache-2.0 | 随包（不携带 transformers）；`requirements.txt` 钉 `<1`（1.0 移除 `Tokenizer.encode`） |
 
 ## 2. 随包模型与数据资源
 
 | 资源 | 路径 | 来源 | 许可 | 随包状态 |
 |---|---|---|---|---|
-| 记忆语义模型 bge-small-zh-v1.5（int8 ONNX） | `resources/memory_models/bge-small-zh-v1.5-int8.onnx` 及 tokenizer/config | BAAI/bge-small-zh-v1.5（MIT）；ONNX int8 转换权重来自 Xenova/bge-small-zh-v1.5 | MIT | 随三端包分发；`manifest.json` 记录大小与 SHA256，`LICENSE`/`NOTICE.md` 同目录 |
-| 本地 OCR 模型 PP-OCRv6_det_small / PP-OCRv6_rec_small / ch_ppocr_mobile_v2.0_cls_mobile | `resources/rapidocr_models/*.onnx` | PaddleOCR 官方模型，经 RapidOCR 转为 ONNX；逐字节取自 `rapidocr` wheel | Apache-2.0 | 随三端包分发；`LICENSE.txt`/`MODEL_LICENSES.md`/`NOTICE.md` 同目录 |
+| 记忆语义模型 bge-small-zh-v1.5（int8 ONNX） | `resources/memory_models/bge-small-zh-v1.5-int8.onnx` 及 tokenizer/config | BAAI/bge-small-zh-v1.5（MIT）；ONNX int8 转换权重来自 Xenova/bge-small-zh-v1.5 | MIT | 随安装包分发；`manifest.json` 记录大小与 SHA256，`LICENSE`/`NOTICE.md` 同目录 |
+| 本地 OCR 模型 PP-OCRv6_det_small / PP-OCRv6_rec_small / ch_ppocr_mobile_v2.0_cls_mobile | `resources/rapidocr_models/*.onnx` | PaddleOCR 官方模型，经 RapidOCR 转为 ONNX；逐字节取自 `rapidocr` wheel | Apache-2.0 | 随安装包分发；`LICENSE.txt`/`MODEL_LICENSES.md`/`NOTICE.md` 同目录 |
 | 桥接插件 | `integrations/dsh-pet-bridge/` | 本项目 | MIT | 随包；零运行时依赖（无 `node_modules`） |
 
 ## 3. 素材与第三方资产
@@ -57,11 +57,11 @@
 | faster-whisper large-v3-turbo 模型与运行时 | 用户在首次向导/设置页确认后从 `hf-mirror.com` / `huggingface.co` 下载（模型存用户数据目录） | 模型与 faster-whisper 上游许可（MIT / CTranslate2 MIT 等） |
 | Qwen3-ASR-0.6B 模型与 torch / transformers / qwen-asr 运行时 | 仅当用户环境已具备或自行安装；不随核心包 | Apache-2.0（模型）；各库按其上游许可 |
 | GPT-SoVITS v5 整合包 | 用户确认后外部下载，解压到数据目录或使用已有服务目录 | 以 GPT-SoVITS 上游许可为准；参考音频/文本需用户确认许可 |
-| 私有直播插件 `dsh-pet-live` | 独立私有仓/插件包渠道分发，默认不安装不启用 | 独立专有许可与 7 天试用说明，见插件内 `LICENSE` 与 manifest `license` |
+| 私有直播插件 `dsh-pet-live` | 独立私有仓/插件包渠道分发（当前 1.0.1），默认不安装不启用 | 独立专有许可；30 秒全功能试用（7 天回退）+ 离线 Ed25519 签名买断激活，见插件内 `LICENSE` 与 manifest `license` |
 
 ## 5. 合规文件随包位置
 
-三端构建脚本都会把以下文件打进产物数据根（`_internal/`，macOS 在 `Contents/Resources`）：
+构建脚本（Windows `release` 变体；历史保留的 linux/macOS 脚本同口径）会把以下文件打进产物数据根（`_internal/`）：
 
 - `LICENSE`（本项目 MIT 全文）
 - `THIRD_PARTY_NOTICES.md`（第三方素材/组件声明与许可正文）

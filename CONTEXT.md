@@ -72,6 +72,10 @@ custom tree; switching the whole feature module off does exclude it under
 Capability Unavailable.
 _Avoid_: Capability unavailable, deleted node on runtime toggle
 
+**Plugin License Activation**:
+A plugin's offline license gate: a signed activation code (`DSHL1.<payload>.<signature>`, Ed25519 verified inside the plugin) unlocks the buyout edition after an optional trial (30-second full-feature trial with a 7-day fallback). The host never verifies or stores the business license itself — it only surfaces the plugin runtime's `license` status dict and drives the plugin-declared `start_trial` / `activate_license` actions; the plugin writes its own `license.json` under `<data dir>/plugin-data/<plugin id>/` and never phones home. A disabled plugin feature or an expired/unlicensed state shows the plugin's own message and disconnects its event source.
+_Avoid_: Host license check, online activation heartbeat, author-only backdoor
+
 **Dock Recovery Menu**:
 The native macOS Dock context menu that keeps core recovery actions, especially
 opening the Settings System, reachable when the pet window is hidden or mouse

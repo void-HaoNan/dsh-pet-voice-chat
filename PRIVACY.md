@@ -1,7 +1,7 @@
 ﻿# 隐私政策与数据处理说明（实时语音桌宠 / dsh-pet-voice-chat）
 
 **适用产品**：实时语音桌宠（dsh-pet-voice-chat：核心引擎 `dsh_pet_voice_chat` + 桌宠桌面适配器 `pet`）及随安装包分发的公开核心组件
-**更新日期**：2026-12-24
+**更新日期**：2026-12-31
 
 > 一句话摘要：**默认零遥测**，日志只保存在本机、仅由用户主动导出；只有你主动配置并启用云端 Provider、豆包语音、更新检查或下载语音组件时，必要的请求数据才会直接发往对应服务商，不经过开发者中转。
 
@@ -38,7 +38,7 @@
 | 豆包云语音合成（TTS） | 默认关闭；可选 | 待合成文本、音色/语速等请求参数 | 火山引擎豆包语音 `openspeech.bytedance.com` | 用户把 TTS 引擎切到「豆包云」并填写豆包语音 Key，且触发朗读/对话回复时 |
 | 应用更新检查与下载 | 每次运行检查一次新版本；自动更新默认关闭 | 版本查询请求（含本机版本号与 User-Agent）、下载安装包/清单的 HTTP 请求；不包含个人数据 | GitHub Releases API、`cdn.jsdelivr.net` / `fastly.jsdelivr.net` / `gcore.jsdelivr.net`，以及发布者写入可信清单的镜像域名 | 应用启动时检查一次新版本、用户手动点击「检查更新」或开启自动更新后下载时 |
 | 语音组件 / 服务包 / 模型下载 | 默认不下载；每次下载前弹窗确认 | 下载请求与目标模型文件；不包含用户内容 | `hf-mirror.com`（失败回退 `huggingface.co`）、GitHub Releases 或用户指定的下载源 | 用户在首次向导或设置页勾选许可确认并点击下载/更新时 |
-| 直播弹幕插件（私有 `dsh-pet-live`，如已安装并手动启用） | 未安装/未启用时不加载、不联网 | 与直播平台弹幕服务器或本机 `douyinLive` 服务的连接与登录 Cookie（Cookie 只存 keyring 插件命名空间，不写 `config.json`、不写日志）；被选中的弹幕文本会发往上表 LLM 接口用于生成回复；开启外部写入时聚合摘要/少量明确记忆写入**本机记忆数据库**（不发往额外第三方） | 对应直播平台（哔哩哔哩、抖音）弹幕服务器、本机回环 `douyinLive` 服务（外部已运行的只连接不接管）；LLM 接收方见上行对话接口 | 用户安装并手动启用插件、配置房间号并开始连接时；公开核心不包含直播实现；试听到期/功能关闭时自动断开 |
+| 直播弹幕插件（私有 `dsh-pet-live`，如已安装并手动启用） | 未安装/未启用时不加载、不联网 | 与直播平台弹幕服务器或本机 `douyinLive` 服务的连接与登录 Cookie（Cookie 只存 keyring 插件命名空间，不写 `config.json`、不写日志）；被选中的弹幕文本会发往上表 LLM 接口用于生成回复；开启外部写入时聚合摘要/少量明确记忆写入**本机记忆数据库**（不发往额外第三方） | 对应直播平台（哔哩哔哩、抖音）弹幕服务器、本机回环 `douyinLive` 服务（外部已运行的只连接不接管）；LLM 接收方见上行对话接口 | 用户安装并手动启用插件、配置房间号并开始连接时；公开核心不包含直播实现；试听到期/功能关闭时自动断开。插件许可激活为离线 Ed25519 签名验签（不联网心跳），许可状态写本机 `%APPDATA%\dsh-pet-voice-chat\plugin-data\dsh-pet-live\license.json` |
 | 角色素材包 / 素材下载 | 默认不下载 | 下载请求与素材包清单 | GitHub Releases / jsDelivr 及清单中列出的可信镜像 | 用户在设置页选择下载角色素材时 |
 | 遥测 / 崩溃上报 / 使用统计 | **不存在** | 无 | 无 | 任何情况下均不上报 |
 
@@ -60,10 +60,10 @@
 
 | 平台 | 位置 | 内容 |
 |---|---|---|
-| Windows | `%APPDATA%\dsh-pet-voice-chat[-变体]` | `config.json`、会话/记忆数据库、日志、状态文件、下载的模型与语音服务包（`models/`、`packs/`、`cache/`） |
-| Windows | `%LOCALAPPDATA%\dsh-pet-voice-chat` | 服务包/插件/受控 CLI 等共享数据目录（存在时） |
-| macOS | `~/Library/Application Support/dsh-pet-voice-chat[-变体]` | 同上 |
-| Linux | `~/.config/dsh-pet-voice-chat[-变体]` | 同上 |
+| Windows | `%APPDATA%\dsh-pet-voice-chat`（内部变体/旧名以 `-变体` 后缀兼容） | `config.json`、会话/记忆数据库、日志、状态文件、插件状态 `plugins.json`、插件数据与许可 `plugin-data/<插件 id>/`、角色素材 `characters/` |
+| Windows | `%LOCALAPPDATA%\dsh-pet-voice-chat` | 模型 `models/`、GPT-SoVITS `packs/`、插件代码 `plugins/<id>/<version>/`、受控 CLI/缓存等共享数据目录（存在时） |
+| macOS | `~/Library/Application Support/dsh-pet-voice-chat[-变体]` | 同上（仅源码运行；正式发行仅 Windows） |
+| Linux | `~/.config/dsh-pet-voice-chat[-变体]` | 同上（仅源码运行；正式发行仅 Windows） |
 | 各平台 | 系统钥匙串（Windows Credential Manager / macOS Keychain / Linux Secret Service） | 豆包、LLM 等 API Key 与插件凭据 |
 
 - 模型权重与语音组件体积较大，只在用户确认后下载到上述数据目录或用户指定的服务目录；
@@ -83,4 +83,4 @@
 
 ## 5. 变更说明
 
-本政策随功能变化更新；重大变更会在仓库与发布说明中标注。最近更新：2026-12-24（补充联网搜索外发行与跨域重定向/明文凭据防护、插件弹幕进入 LLM 与本地记忆的链路说明、语音/对话上下文时间与说话人元数据口径；保留 2026-12-19 零遥测/本地日志/外发数据表基线）。
+本政策随功能变化更新；重大变更会在仓库与发布说明中标注。最近更新：2026-12-31（补充插件离线许可激活不联网与数据/许可文件位置、Windows 单平台发行数据目录口径；保留 2026-12-24 联网搜索/插件弹幕/上下文元数据与 2026-12-19 零遥测基线）。

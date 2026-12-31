@@ -28,7 +28,7 @@
    跨模块联动与恢复路径；Qt/时序测试遵守事件同步纪律。
 5. **打包**：普通静态 `from` 导入（含函数体内静态 import，如 `pet.tts.weights_sync`）由
    PyInstaller 静态分析自动收录；只有经 `importlib` / 字符串模块名动态加载、或运行时
-   seam 挂载而静态分析收不全的模块，才需要同步三端构建脚本的 `--hidden-import` 与
+   seam 挂载而静态分析收不全的模块，才需要同步 Windows 构建脚本（`scripts/build_onedir.ps1`）的 `--hidden-import` 与
    `scripts/verify_bundle_runtime.py` 的 `BUNDLED_APP_MODULES`（仅 chat 变体用
    `CHAT_APP_MODULES`）以及 `tests/test_new_modules_packaging.py`、`tests/test_verify_bundle_runtime.py`。
    注意 `pet/tts/` 目录里的非 provider 辅助模块（如 `weights_sync.py`）不要塞进
@@ -47,18 +47,18 @@
 | **模型与 API** | 对话模型（`provider_list/provider_name/api_url/model/api_key/connection_test`，向导式表单）；深度思考与联网（`thinking_mode/reasoning_effort/web_search_*`）；视觉能力（`vision_*`，仅 vision 激活时）；生成参数（高级）。装配在 `pet/settings_model_api.py`。 | **模型/API 配置唯一集中入口**；其他页面只给深链或状态条，不复制 Provider/Key/人设开关。密钥行三态与清除写 keyring。语音识别/语音合成已迁至「语音对话」域。 |
 | **AI 与对话** | 人设 `system_prompt`、场景扮演、系统通知、助手回复朗读、对话窗口外观。 | 不承载模型 API/密钥/记忆。 |
 | **记忆** | 独立侧栏域（`pet/settings_memory_domain.py`）：`chat_memory_enabled`、`chat_memory_auto_extract`、`chat_memory_extract_interval`、`semantic/external/voice` 开关、`chat_memory_manage`；行仍由 `_AiSettingsPage` 构造，保存走 `ai_page.save()`；`include_ai=False` 时整域隐藏。 | 模块归属仍是 `chat`；不是新功能模块。 |
-| **语音对话** | 行为与上下文行：开关/打断/气泡/主音量/设备/断句/上下文轮数（`voice_chat_context_turns`）/上下文字符数（`voice_chat_context_chars`）/唤醒与旁听/可编辑场景与风格提示词/清空对话记忆；语音识别（**仅 `voice_chat` 激活时挂出**；主行 `voice_chat_asr_backend/asr_language` + `LocalAsrStatusBanner` + `VoiceComponentStatus`；服务地址/目录/自启/模型目录/设备收进嵌套「本地识别服务（高级）」）；语音合成（`voice` 或 `voice_chat` 任一激活即挂出并写回；主行 `voice_chat_tts_backend/tts_language/tts_voice/tts_ref_*/tts_model_*/hw_recommend/doubao_key` + `ServiceStatusBanner` + `VoiceComponentStatus`；服务地址/安装目录/自启收进「本地合成服务（高级）」）。装配在 `pet/settings_voice_chat_domain.py`。 | 不重复对话模型 API/密钥。本地语音组件就绪状态单一来源 `voice_components.component_ready`。 |
+| **语音对话** | 行为与上下文行：开关/打断/气泡/主音量/设备/断句/上下文轮数（`voice_chat_context_turns`）/上下文字符数（`voice_chat_context_chars`）/唤醒与旁听/可编辑场景与风格提示词/清空对话记忆；语音识别（**仅 `voice_chat` 激活时挂出**；主行 `voice_chat_asr_backend/asr_language` + `LocalAsrStatusBanner` + `VoiceComponentStatus`；服务地址/目录/自启/模型目录/设备收进嵌套「本地识别服务（高级）」）；语音合成（`voice` 或 `voice_chat` 任一激活即挂出并写回；主行 `voice_chat_tts_backend/tts_language/tts_voice/tts_ref_*/tts_model_*/hw_recommend/doubao_key` + `ServiceStatusBanner` + `VoiceComponentStatus`；服务地址/安装目录/自启收进「本地合成服务（高级）」）。启用开关开启时连同硬依赖 `chat` 一起写入 pending（`features.required_closure`），关闭只移除自己；功能页卡片仍保持「只勾自己 + 依赖提示」口径。装配在 `pet/settings_voice_chat_domain.py`。 | 不重复对话模型 API/密钥。本地语音组件就绪状态单一来源 `voice_components.component_ready`。 |
 | **语音报时**（「语音」域内） | 报时行为：启用/频率/自定义时间点/失败回退/音量/气泡/台词/试听/自定义台词 + 「合成引擎 → 去配置」入口；节日提醒同域。 | 不再保留独立 TTS 引擎/密钥字段；统一走豆包 / GPT-SoVITS。 |
-| **插件** | 安装插件包（zip / 文件夹）、启用/停用插件、显式开关插件功能（`live_danmaku` 等默认关闭项）、运行状态/诊断/许可徽标 + 直播源连接状态行（`status["source"]`，`pluginSourceStatus_<id>` 原地刷新）；每插件一张图标卡片（总开关与功能开关均贴卡片右侧且右缘对齐），「设置」打开独立插件设置弹窗（许可与激活 + 顶部源状态摘要 + 声明式字段/动作按钮，可见期间每 1.5s 轮询 `action_status`；`apply` 返回 `{"ok": False, "message": ...}` 时回滚并显示中文原因），「更新源设置…」打开更新源弹窗（配置 `plugin_update_index_url` 并说明强制 Ed25519 签名口径）。装配在 `pet/settings_plugins_domain.py` / `pet/plugin_card.py` / `pet/plugin_settings_dialog.py` / `pet/plugin_update_panel.py`。 | 不复制 App 更新通道状态（仍在「更新」域；插件更新入口与状态在插件页「更新源设置…」弹窗）；插件包解析走 `updater.install_plugin_package`，宿主加载走 `PluginHost`（仅从 `default_plugins_dir()/<id>/<version>` 加载；同版本覆盖需 `force=True` 或升版本号，改插件后重启插件/应用生效）。 |
+| **插件** | 安装插件包（zip / 文件夹）、启用/停用插件、显式开关插件功能（`live_danmaku` 等默认关闭项）、运行状态/诊断/许可徽标 + 直播源连接状态行（`status["source"]`，`pluginSourceStatus_<id>` 原地刷新）；每插件一张图标卡片（总开关与功能开关均贴卡片右侧且右缘对齐），「设置」打开独立插件设置弹窗（许可与激活 + 顶部源状态摘要 + 声明式字段/动作按钮，可见期间每 1.5s 轮询 `action_status`；`apply` 返回 `{"ok": False, "message": ...}` 时回滚并显示中文原因），「更新源设置…」打开更新源弹窗（配置 `plugin_update_index_url` 并说明强制 Ed25519 签名口径）。装配在 `pet/settings_plugins_domain.py` / `pet/plugin_card.py` / `pet/plugin_settings_dialog.py` / `pet/plugin_update_panel.py`。 | 不复制 App 更新通道状态（仍在「更新」域；插件更新入口与状态在插件页「更新源设置…」弹窗）；插件包解析走 `updater.install_plugin_package`，宿主加载走 `PluginHost`（仅从 `default_plugins_dir()/<id>/<version>` 加载；同版本覆盖需 `force=True` 或升版本号，改插件后重启插件/应用生效）。插件状态在 `<配置目录>/plugins.json`（enabled / enabled_features / config），插件数据与许可在 `<配置目录>/plugin-data/<id>/`（`settings.json` / `license.json`）；许可激活走插件声明的 `start_trial` / `activate_license(value=code)` 动作，离线 Ed25519 验签 `DSHL1.<payload>.<signature>`，不联网心跳。 |
 | **更新** | 应用更新（稳定版，自动更新默认关闭）、插件更新两个通道；首次向导重开；本机环境体检 `EnvironmentCheckPanel`（显卡缓存 / 本地 ASR·TTS 状态条 / 磁盘空间 / `VoiceComponentSummary` 只读汇总，均只读不联网）。 | 体检面板只读、不承担安装动作。 |
 
 ## 四、当前设置口径（摘要）
 
-- **插件**：`plugin_update_index_url` 在「更新源设置…」弹窗保存插件远程更新索引（https 地址或本地索引文件路径，空串 = 未配置）；安装/更新强制 Ed25519 签名（内置 `PLUGIN_TRUSTED_PUBLIC_KEY`）与内容 SHA-256 校验；插件状态/配置走 `<数据目录>/plugins.json` 与 `plugin-data/<id>/`，不写入 `config.json`。
+- **插件**：`plugin_update_index_url` 在「更新源设置…」弹窗保存插件远程更新索引（https 地址或本地索引文件路径，空串 = 未配置）；安装/更新强制 Ed25519 签名（内置 `PLUGIN_TRUSTED_PUBLIC_KEY`）与内容 SHA-256 校验；插件状态/配置走 `<数据目录>/plugins.json` 与 `plugin-data/<id>/`，不写入 `config.json`。私有直播插件 `dsh-pet-live`（当前 1.0.1）安装启用后平台默认 `off`（不联网），在插件「设置」弹窗选择平台/房间/扫码登录后才会连接；许可卡片支持开始试用（30 秒/7 天回退）或输入离线买断激活码。
 - **配置键**：`voice_chat_asr_backend` / `voice_chat_tts_backend` 沿用（`doubao_cloud`/`whisper`/`qwen3`/`gpt_sovits`）；`voice_chat_tts_backend_explicit`（内部标记：用户经 `Config.set("voice_chat_tts_backend", ...)` 显式选过后为 True，此时硬件推荐不再把豆包云覆盖成本地 GPT-SoVITS；未显式改过且硬件推荐+已填参考音频时才自动用本地）；`voice_chat_context_turns` / `voice_chat_context_chars`（语音上下文窗口，默认 12 轮 / 4000 字）与 `voice_chat_tts_model_gpt` / `voice_chat_tts_model_sovits`（本地 GPT 权重路径，非空时由 `pet/tts/weights_sync.py` 调用服务 `/set_gpt_weights` / `/set_sovits_weights` 下发，每个组合每进程一次）；`voice_chat_endpoint_rms` 下限 20（防 0 卡死说话态）、`voice_chat_endpoint_long_ms ≥ short_ms`；`voice_chat_asr_service_dir/autostart/model_dir/device`、`voice_chat_tts_service_dir/ref_audio/ref_text/language`；模型语言只保留 zh/en/ja（豆包云 ASR 仅 zh/en；不支持的语言值保存时归一回落默认）。
 - **语音记忆热生效与签名**：`_voice_chat_config_signature` 包含 `voice_chat_context_turns`、`voice_chat_context_chars`、`voice_chat_memory_enabled`、`memory_semantic_enabled`；语音记忆适配器同时每次调用实时读取 `voice_chat_memory_enabled` / `chat_memory_enabled` / `chat_memory_auto_extract` / `chat_memory_external_write` 等开关。
 - **归属与退役键（2026-12-20 收口）**：识别配置（`voice_chat_asr_*`）只归「语音对话」模块，仅其激活时显示与写回；合成配置（`voice_chat_tts_*`、豆包语音 Key、`voice_chat_hw_*`）由「语音报时」与「语音对话」共享（`pet/features.py::SHARED_SPEECH_CONFIG_KEYS`），任一激活即显示与写回。已退役且不再读取的键：`voice_chime_tts_backend` / `voice_chime_doubao_speaker` / `voice_chime_doubao_pitch` / `voice_chat_startup_dialog_seen`（旧 `config.json` 残留读取期忽略、不崩）。报时合成后端只认共享键 `voice_chat_tts_backend`；豆包音色取 `voice_chat_tts_voice`，音调固定为 provider 常量 15。
-- **本地语音组件**：`pet/voice_components.py` 是就绪与安装的单一来源——faster-whisper / Qwen3 模型存 `<数据>/models/`（或本地模型发现目录），GPT-SoVITS 存 `<数据>/packs/tts-gpt-sovits` 或手填 `voice_chat_tts_service_dir`；`component_ready()` 判文件就绪 / 本地模型发现 / `configured_tts_service_dir()`；`resolve_tts_service_dir()` 返回手填优先的回退目录。
+- **本地语音组件**：`pet/voice_components.py` 是就绪与安装的单一来源——faster-whisper / Qwen3 模型存 `<数据>/models/`（安装版实测 `%LOCALAPPDATA%\dsh-pet-voice-chat\models`，自动查找列表已含），GPT-SoVITS 存 `<数据>/packs/tts-gpt-sovits` 或手填 `voice_chat_tts_service_dir`；`component_ready()` 判文件就绪 / 本地模型发现 / `configured_tts_service_dir()`；`resolve_tts_service_dir()` 返回手填优先的回退目录。已有 GPT-SoVITS 整合包（含 `api_v2.py` + `runtime/python.exe`）或 ASR 模型目录时，手填目录即导入可用（2026-12-30 安装版实测通过）。
 - **Keyring**：豆包云语音 Key `voice_chat/doubao_key`；各聊天 Provider 各自 `provider/<id>`（同端点 Provider 可共享凭据）；不写 `config.json`、不落日志。
 - **缺项引导**：`pet/voice_setup_dialog.py::collect_voice_setup_issues` 中豆包 Key 与本地 ASR/TTS 缺项指向「语音对话」页；本地 TTS 目录解析走 `voice_components.resolve_tts_service_dir`。缺项弹窗底部有「重新检查」（`voiceSetupRecheck`，非自动默认按钮）：发射 `recheckRequested` 信号并兼容 `on_recheck` / `recheck` 同步回调；未知动作只显示行内错误不抛异常。`pet/voice_fallback_dialog.py` 的长文案放在滚动区（短文案自适应无滚动条、长文案可滚读，最大高度受可用屏幕约束）。首次向导下载/安装进行中关闭窗口会确认（默认取消），普通 X/Esc 关闭与「跳过」同语义写入 `onboarding_version`；窗口尺寸按可用屏幕 92% 收缩并在装不下时把页内容包进滚动区。
 - **对话模型向导式表单**：`SettingRow(form=True)`（左 104px 标签列 + 控件伸展）；服务商下拉 + 模板菜单（DeepSeek / OpenAI 兼容 / 自定义 / 复制当前）；API Key 可显隐/清除；连接测试结果用可见胶囊 `aiTestResult`。
@@ -85,7 +85,8 @@
 | 测试文件 | 覆盖 |
 |---|---|
 | `tests/test_config_schema.py` / `tests/test_features.py` | 配置 schema 快照；`config_keys` 与 schema 双向一致 |
-| `tests/test_new_modules_packaging.py` / `tests/test_verify_bundle_runtime.py` / `tests/test_packaging_phase4.py` | 三端 hidden-import、产物门禁、合规文件与安装器 |
+| `tests/test_new_modules_packaging.py` / `tests/test_verify_bundle_runtime.py` / `tests/test_packaging_phase4.py` | Windows 构建脚本 hidden-import、产物门禁、合规文件与安装器 |
+| `tests/test_ci_workflows.py` / `tests/test_release_pipeline.py` | CI 工作流契约（PR 不发布、tag 才发布、上传/回写边界）、版本资源/清单/冻结自检/安装器默认值 |
 | `tests/test_settings_text_no_clipping.py` / `tests/test_settings_stable_hints.py` | 多宽度不裁切、`lock_label_height` 保底最少行且不锁最大高度 |
 | `tests/test_settings_ui_polish.py` / `tests/test_settings_model_api_audit.py` / `tests/test_voice_component_ui.py` | 说明收起与 ? 浮层、向导式表单与模板新建、连接测试可见、组件状态卡（已安装/未安装与后端联动） |
 | `tests/test_settings_page_guide.py` / `tests/test_settings_copy_lint.py` | 分区描述覆盖/不腐烂/黑话 lint、锚点条 |
@@ -104,4 +105,4 @@
 1. **契约**：归属、文案、默认值、依赖、能力条件、披露层级、保存语义明确；旧入口去向明确（删除而非双轨）。
 2. **TDD**：聚焦测试先红后绿；覆盖默认值、round trip、迁移/归一、依赖、平台矩阵、搜索/深链、保存策略、恢复路径；相关测试与 `ruff check` 通过。
 3. **布局与可访问性**：按第五节与 `docs/DESIGN-SPEC.html` 验收；Tab 顺序、焦点、accessible name/description 可用；明暗主题与禁用/hover/pressed/focus 态可辨认；动效可中断。
-4. **跨平台**：三端共享语义；当前平台完成真实 GUI 验收并如实记录（或注明待用户实机确认）。
+4. **平台**：正式发行仅 Windows 10/11 x64（源码保留跨平台语义）；当前平台完成真实 GUI 验收并如实记录（或注明待用户实机确认）。

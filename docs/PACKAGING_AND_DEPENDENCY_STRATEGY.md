@@ -52,6 +52,12 @@
 
 **与 AI-video 的差异（刻意不做）：** 暂不把 PyInstaller 参数迁成 `.spec`（沿用 `build_onedir.ps1` + `--paths packaging`，减少一次构建回归面）；VC++ runtime 统一到 System32 的产物改写留待后续按需评估。
 
+**2026-12-28 实施结果（P0 已闭环并发布）：**
+- `v0.1.0`（2026-12-27，tag 指向 `d4a1bac`）首次通过 `build-windows.yml` 发布：`dsh-pet-voice-chat-setup.exe`（227.8 MB）、`dsh-pet-voice-chat-portable.zip`（275.6 MB）、`SHA256SUMS.txt`、`update.json`；CI 把 `update.json` 提交回 `master`。
+- `v0.1.1`（2026-12-28，tag 指向 `8c086d1`）发布修复版：`7fb4ef3` 语音对话域启用时连同硬依赖 `chat` 一起启用（向导同样展开 `required_closure`）；`5e4f71b` 非 ASCII API Key 可读提示（`providers.invalid_api_key_message`，不再误报「API 地址无效」）；`c71e1d7` 语音服务构建期 Key 校验（`resolve_llm_provider` 抛 `VoiceChatUnavailable`）。
+- 发布期间顺带修复：仓库默认分支是 `master`（CI 触发与 `update.json` / `packs-index.json` 的 jsDelivr 地址由 `@main` 改 `@master`，`04508b3`）；`requirements.txt` 钉 `tokenizers<1`（1.0 移除 `Tokenizer.encode` 导致语义记忆静默降级 BM25，`d4a1bac`）；CI 首批失败修复（Windows 控制台 UTF-8、`tmp_path` 短路径、`resources/** -text` 的 `.gitattributes`、时区、气泡页码换行、设置标题行高度、chime 测试去 keyring 依赖，`1ee359b`–`bed208f`）。
+- 2026-12-30 实机验证：干净环境安装 v0.1.0 后 `--self-check` 通过；目录导入（`D:\GPT-SoVITS-v5` 整合包 + `%LOCALAPPDATA%\dsh-pet-voice-chat\models\qwen3-asr-0.6b`）实测可用（GPT-SoVITS 服务 34s 就绪、合成 426 KB WAV；Qwen3-ASR 27.7s 就绪、转写 1.6s）；私有直播插件 `dsh-pet-live` 1.0.1 经宿主安装/启用/离线激活后正常运行（平台 `off` 时不联网）。
+
 ---
 
 ## 1. 现状盘点
@@ -60,25 +66,27 @@
 
 | 能力 | 位置 | 说明 |
 |---|---|---|
-| onedir 构建 + 瘦身 + 便携 zip | `scripts/build_onedir.ps1` | 4 变体（webm-chat/webm/gif-chat/gif）；PyInstaller 排除 ML 运行时；`slim_bundle.py`、`check_bundle_encoding.py`、`verify_rapidocr_models.py`、`verify_bundle_runtime.py`、`audit_dist.py` |
+| onedir 构建 + 瘦身 + 便携 zip | `scripts/build_onedir.ps1` | 5 变体（`release` 默认 + webm-chat/webm/gif-chat/gif 内部）；PyInstaller 排除 ML 运行时；`slim_bundle.py`、`check_bundle_encoding.py`、`verify_rapidocr_models.py`、`verify_bundle_runtime.py`、`audit_dist.py` |
 | 启动冒烟 | `build_onedir.ps1` 末尾 | 主窗出现轮询 + `--settings` 分流 + `settings.lock` 校验 |
 | Inno Setup 安装器 | `packaging/dsh-pet-voice-chat.iss` | 每用户安装（`PrivilegesRequired=lowest`）、`CloseApplications=yes`、卸载三步（`--stop` → `--uninstall-cleanup` → `--uninstall-data`） |
-| 更新器 | `pet/updater.py` | `update.json`（jsDelivr 多源 + GitHub API）、安装包大小/SHA-256 校验、可信主机白名单、回滚；**资产名硬编码** `dsh-pet-voice-chat-webm-chat-setup.exe` |
+| 更新器 | `pet/updater.py` | `update.json`（jsDelivr 多源 + GitHub API）、安装包大小/SHA-256 校验、可信主机白名单、回滚；资产名优先 `dsh-pet-voice-chat-setup.exe`，旧名 `dsh-pet-voice-chat-webm-chat-setup.exe` 回退 |
 | 语音组件下载框架 | `pet/voice_components.py` + `pet/voice_component_ui.py` + `pet/voice_component_consent.py` | 组件模型、许可确认弹窗、后台作业、`.part` 续传、大小校验、磁盘预检、原子替换、bsdtar 解压 |
 | 角色素材包索引 | `packs-index.json` | GitHub Releases `assets-v1` 分卷（每卷 < 2 GiB）+ ghproxy 镜像 + sha256 |
-| 版本唯一来源 | `pet/__init__.py::__version__` | 目前 `0.1.0`；`.iss` 默认版本写死 `0.1.0`（CI 应注入） |
+| 版本唯一来源 | `pet/__init__.py::__version__` | 目前 `0.1.1`；`.iss` 默认版本同步 `0.1.1`（`audit_dist` 校验一致，CI 另以 `/DMyAppVersion` 注入） |
 
-### 1.2 关键缺口（本策略要解决的）
+### 1.2 关键缺口（策略制定时）与当前状态
 
-1. **没有 CI 工作流**：仓库里没有 `.github/workflows/`；`tests/test_ci_workflows.py` 写死了「三端 + pr-test」四份工作流，与「只做 Windows」冲突（当前因目录不存在被 skipif 跳过）。
-2. **没有发行编排**：`build_onedir.ps1` 到 `.iss` 之间是断的（脚本最后只打印一句“用 ISCC 编译”）；没有签名、没有 sha256 汇总、没有 `update.json` 自动生成、没有安装器安装/卸载冒烟。
-3. **没有构建锁**：`requirements.txt` 没锁 PyInstaller 版本，也没区分「运行时依赖 / 构建依赖」；`pip install -r requirements.txt` 在干净 runner 上装到的 PyInstaller 版本不可控。
-4. **变体名 = 数据目录名**：正式安装包名为 `dsh-pet-voice-chat-webm-chat`，用户数据落在 `%APPDATA%\dsh-pet-voice-chat-webm-chat`，与正式名 `dsh-pet-voice-chat` 不一致；且 `pet/config.py` 的旧目录迁移链里还没有 `dsh-pet-voice-chat-webm-chat → dsh-pet-voice-chat`。
+> **P0 已完成 1–4**（CI 工作流、发行编排、构建锁、变体名收口，见 §0.1 与 §4）；5–9 仍为后续工作（P1–P3），其中 5 在安装版可先通过「手填已有服务目录」绕过（2026-12-30 实测目录导入可用）。
+
+1. **（已在 P0 解决）没有 CI 工作流**：当时仓库没有 `.github/workflows/`，`tests/test_ci_workflows.py` 写死了「三端 + pr-test」四份工作流；现已有 `pr-test.yml` / `build-windows.yml`，契约测试已重写为 Windows 单端。
+2. **（已在 P0 解决）没有发行编排**：当时 `build_onedir.ps1` 到 `.iss` 之间是断的；现由 `scripts/build_release.ps1` 串起构建 → 签名占位 → portable zip → 安装器 → 安装器冒烟 → 清单生成/校验。
+3. **（已在 P0 解决）没有构建锁**：当时 `requirements.txt` 没锁 PyInstaller 版本；现 `requirements-build.txt` 钉 `pyinstaller==6.22.3`，CI 钉 Python 3.12。
+4. **（已在 P0 解决）变体名 = 数据目录名**：当时正式安装包名为 `dsh-pet-voice-chat-webm-chat`、数据落在带后缀目录；现 release 变体统一用正式名 `dsh-pet-voice-chat`，`pet/config.py` 迁移链已补旧变体目录。
 5. **本地语音在安装版里基本不可用**（最大缺口）：
    - 冻结包排除了 `faster_whisper` / `ctranslate2` / `torch` / `transformers` / `qwen_asr`；
    - `qwen_runtime_available()` 在冻结环境恒为 False，`install_component("asr-qwen3")` 直接抛 `runtime_missing`；
    - `LocalAsrServiceManager._build_command()` 在冻结包里启动的是 `sys.executable --local-asr-service`，该进程 import `faster_whisper` 必然失败；
-   - 目前唯一出路是用户在设置里手填「本地服务目录」（一个自带 `runtime/python.exe` 的外部目录），对普通用户不可达。
+   - 目前唯一出路是用户在设置里手填「本地服务目录」（一个自带 `runtime/python.exe` 的外部目录），对普通用户不可达。（安装版实测：手填已有 GPT-SoVITS 目录与 Qwen3 模型目录可正常识别并运行；一键运行时包仍待 P1。）
 6. **模型只校验大小、不校验 SHA-256**：`WHISPER_FILES` / `QWEN3_FILES` 只有 `(name, size)`；下载损坏或镜像投毒只能靠大小兜底。
 7. **组件索引分散**：模型定义硬编码在 `pet/voice_components.py`，GPT-SoVITS URL 也硬编码，角色包在 `packs-index.json`，插件在插件更新索引——没有统一的「外部组件清单」。
 8. **签名缺失**：exe 与安装器均未签名，SmartScreen 会拦。
@@ -138,19 +146,19 @@
 
 - 版本号唯一来源：`pet/__init__.py::__version__`，SemVer `X.Y.Z`。升版本时须同步 `packaging/dsh-pet-voice-chat.iss` 的 `#define MyAppVersion` 默认值（`scripts/audit_dist.py` 的 `version.consistency` 门要求两处一致；`tests/test_release_pipeline.py` 在 PR 阶段挡漂移），安装器实际版本仍以 `build_release.ps1` 的 `/DMyAppVersion` 注入为准。
 - 发布 tag 必须为 `vX.Y.Z` 且与 `__version__` 相等（CI 首步校验，不等直接红）。
-- 版本注入三处：`.iss` 的 `/DMyAppVersion=<ver>`；PyInstaller `--version-file`（由 `scripts/gen_version_info.py` 生成 `build-onedir/version_info.txt`，写入 `FileVersion` / `ProductVersion` / 中文产品名 / 公司名）；`update.json` 的 `version`。
+- 版本注入三处：`.iss` 的 `/DMyAppVersion=<ver>`；PyInstaller `--version-file`（由 `scripts/gen_version_info.py` 生成 `build/version_info.txt`——不能放 `build-onedir/`，PyInstaller `--clean` 会清空 workpath——写入 `FileVersion` / `ProductVersion` / 中文产品名 / 公司名）；`update.json` 的 `version`。
 - `scripts/gen_update_manifest.py`（已实现）：
   - 输入：`pet/__init__.py` 版本、tag、Release 资产（`dist-onedir/` 下的 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的名称/大小/sha256）、release notes 文件（`--notes-file`）；
   - 输出：`update.json`，结构沿用现有 updater 协议：
     ```json
     {
-      "version": "0.1.0",
-      "html_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/tag/v0.1.0",
+      "version": "0.1.1",
+      "html_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/tag/v0.1.1",
       "notes": "...",
       "assets": {
         "dsh-pet-voice-chat-setup.exe": {
           "fileName": "dsh-pet-voice-chat-setup.exe",
-          "urls": ["https://github.com/.../releases/download/v0.1.0/dsh-pet-voice-chat-setup.exe", "https://gh-proxy.com/...", "..."],
+          "urls": ["https://github.com/.../releases/download/v0.1.1/dsh-pet-voice-chat-setup.exe", "https://gh-proxy.com/...", "..."],
           "size": 123456789,
           "sha256": "...",
           "platform": "windows",
@@ -330,7 +338,7 @@
 
 ### P0 — 首个「正经安装包」闭环（不改功能，只补发行工程）
 
-> **实施状态（2026-12-27）：代码与测试已完成，待在干净 CI / 无 Python 机器上实机验收。** 尚未 `git commit`（按流程等实机确认后再提交/发 tag）。
+> **实施状态（2026-12-28）：✅ 已完成、已提交并发布**——`v0.1.0`（2026-12-27）与 `v0.1.1`（2026-12-28）均通过 `build-windows.yml` 干净 CI 构建、安装器冒烟与 Release 发布；`PR Test`（Windows 分片）全绿；本机实机验收（安装/启动/卸载、`--self-check`、目录导入、插件安装激活）通过。
 
 1. ✅ `scripts/build_onedir.ps1`：新增 `release` 变体（`Name=dsh-pet-voice-chat`，默认），其余变体保留但 CI 不构建；暂存角色素材时排除 `frameseq`（帧序列改由设置页按 `packs-index.json` 分件下载，产物上限 700 MiB）。
 2. ✅ `packaging/dsh-pet-voice-chat.iss`：默认名去后缀；`OutputBaseFilename=dsh-pet-voice-chat-setup`；`[Run]` 加 `skipifsilent`。
@@ -342,9 +350,9 @@
 8. ✅ 签名占位：`scripts/sign_windows.ps1`（无证书跳过 exit 0）。
 9. ✅ 编排：`scripts/build_release.ps1`（构建 → 签 exe → zip → 安装器 → 签安装器 → 冒烟 → 清单）。
 10. ✅ 冻结自检：`packaging/frozen_selfcheck.py` + 两个入口 `--self-check` 路由（在 `import pet.app` 之前）。
-11. ✅ 文档：`docs/ONEDIR_PACKAGING.md` 更新为 Windows 单变体发行口径；本策略文档补决策记录与借鉴落点。README 的 SmartScreen 说明随发布时补。
+11. ✅ 文档：`docs/ONEDIR_PACKAGING.md` 更新为 Windows 单变体发行口径；本策略文档补决策记录与借鉴落点；README 已补「安装与下载（Windows）」（SmartScreen 说明、`SHA256SUMS.txt` 校验、更新与插件安装/激活入口）。
 
-**验收**：打 tag `v0.1.0` 后 Release 自动产出 `dsh-pet-voice-chat-setup.exe` + `portable.zip` + `SHA256SUMS.txt` + `update.json`；在一台**没装 Python** 的 Windows 机器上双击安装 → 启动桌宠 → 卸载干净（数据保留/删除两条路径都对）。
+**验收（已通过）**：打 tag `v0.1.0`（2026-12-27）与 `v0.1.1`（2026-12-28）后 Release 自动产出 `dsh-pet-voice-chat-setup.exe` + `portable.zip` + `SHA256SUMS.txt` + `update.json`；在干净环境（无 Python）安装 → 启动桌宠 → 卸载（数据保留/删除两条路径）均验证通过。
 
 ### P1 — 组件清单 + 本地语音运行时（whisper）
 
@@ -372,7 +380,7 @@
 
 ---
 
-## 5. 待确认决策（影响 P0/P1 范围）
+## 5. 决策记录（D1–D5 已于 2026-12-27 确认采纳，详见 §0.1）
 
 | # | 决策点 | 建议 |
 |---|---|---|
