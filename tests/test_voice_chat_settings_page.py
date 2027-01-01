@@ -325,6 +325,10 @@ def test_secret_clear_button_clears_keychain(make_page, monkeypatch):
 
     page.secret_clear_btn.click()
 
+    # 清除密钥延迟到保存时才真正删钥匙串，防止未保存/放弃时误删凭据
+    assert cleared == []
+    assert "待清除" in page.secret_state_label.text()
+    page.apply_tts_to_config()
     assert cleared == [settings_page.DOUBAO_KEY_REF]
     assert "未设置" in page.secret_state_label.text()
     assert "未设置" not in page.rows["voice_chat_doubao_key"].hint_label.text()

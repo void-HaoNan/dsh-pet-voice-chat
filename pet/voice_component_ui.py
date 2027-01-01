@@ -52,8 +52,10 @@ class VoiceComponentStatus(QFrame):
 
         self.title_label = QLabel(self)
         self.title_label.setObjectName("voiceComponentTitle")
+        self.title_label.setWordWrap(True)
+        self.title_label.setMinimumWidth(0)
         self.title_label.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
         self.status_label = QLabel(self)
         self.status_label.setObjectName("voiceComponentState")
@@ -84,11 +86,10 @@ class VoiceComponentStatus(QFrame):
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(8)
-        header.addWidget(self.title_label)
-        header.addWidget(self.status_label)
-        header.addStretch(1)
-        header.addWidget(self.install_button)
-        header.addWidget(self.cancel_button)
+        header.addWidget(self.title_label, 1)
+        header.addWidget(self.status_label, 0)
+        header.addWidget(self.install_button, 0)
+        header.addWidget(self.cancel_button, 0)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -102,6 +103,10 @@ class VoiceComponentStatus(QFrame):
         self.poll_timer.timeout.connect(self._poll_job)
 
         self.set_component_id(component_id)
+
+    def minimumSizeHint(self):  # noqa: N802 - Qt API
+        base = super().minimumSizeHint()
+        return base.expandedTo(base).__class__(0, base.height())
 
     # ------------------------------------------------------------------ 状态
     def set_component_id(self, component_id: str) -> None:
@@ -352,7 +357,7 @@ def format_component_summary(statuses) -> tuple[str, str]:
     if errors:
         parts.append("检查异常：" + "、".join(errors))
     if not parts:
-        return ("本地语音组件：尚未检查", "可在「模型与 API」查看并安装本地语音组件。")
+        return ("本地语音组件：尚未检查", "可在「语音对话」查看并安装本地语音组件。")
     hint = ("可在「语音对话 → 语音识别 / 语音合成」查看或安装；"
             "服务是否正在运行见上方状态条。")
     return ("本地语音组件：" + "；".join(parts), hint)
@@ -394,7 +399,7 @@ class VoiceComponentSummary(QWidget):
             text, hint = format_component_summary(statuses)
         except Exception as exc:  # noqa: BLE001 - 只读汇总失败降级为可读文案
             text = f"本地语音组件：检查失败（{exc}）"
-            hint = "可在「模型与 API」重新查看语音组件状态。"
+            hint = "可在「语音对话」重新查看语音组件状态。"
         self.status_label.setText(text)
         self.hint_label.setText(hint)
         self.status_label.setToolTip(text)

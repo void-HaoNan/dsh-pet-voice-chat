@@ -3006,7 +3006,7 @@ class ChatWindow(QDialog):
         QTimer.singleShot(80, self, self._apply_bottom)
 
     def _apply_bottom(self) -> None:
-        if self._scroll_pin and not self._stream_follow_output:
+        if not self._stream_follow_output:
             return
         bar = self.scroll.verticalScrollBar()
         self._auto_scrolling = True

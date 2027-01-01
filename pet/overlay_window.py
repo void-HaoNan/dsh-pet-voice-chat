@@ -316,6 +316,16 @@ class OverlayWindow(QWidget):
         恢复侧见 ``showEvent``。
         """
         super().hideEvent(event)
+        slingshot = getattr(self, "slingshot", None)
+        if (slingshot is not None and getattr(slingshot, "aiming", False)
+                and getattr(slingshot, "owner", None) in (None, self)):
+            cancel_fn = getattr(self, "_cancel_slingshot", None)
+            if callable(cancel_fn):
+                cancel_fn(resume_drag=False)
+        if getattr(self, "_mouse_grab", None) is not None:
+            self._mouse_grab = None
+        if getattr(self, "_press_global", None) is not None:
+            self._press_global = None
         if self._input_controller is not None:
             self._input_controller.stop()
         overlay_peripherals.note_overlay_visibility(self, False)
@@ -816,7 +826,7 @@ class OverlayWindow(QWidget):
         for sprite in self.sprites:  # 列表序 = z-order：先画底层，尾部最上
             if not getattr(sprite, "visible", True):
                 continue  # M14：隐藏 sprite 跳过绘制（脏区域照旧被覆盖擦除）
-            if region.intersects(sprite.rect()):
+            if region.intersects(self._sprite_paint_bounds(sprite)):
                 sprite.paint(painter)
         # 跨屏投影：不属于本窗、但身体有一部分落在本屏的那只，按映射平移重画。
         # 画在本窗自己的 sprite 之上（正在被拖的那只是活动对象，压在别人上面）。

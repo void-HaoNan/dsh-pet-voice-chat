@@ -187,3 +187,76 @@ def test_mark_saved_clears_dirty_for_that_row_only(tmp_path, monkeypatch):
     finally:
         dialog.close()
         _qapp().processEvents()
+
+
+def test_retry_after_transient_save_failure_preserves_edits_and_defers_keyring(tmp_path, monkeypatch):
+    """首次 config.save() 失败后点继续编辑并重试，普通设置、联网搜索和钥匙串都不得丢失或提前写脏。"""
+    from pet.chat import models
+
+    monkeypatch.setattr(settings_mod.autostart_mod, "is_enabled", lambda: False)
+    store_data = {"provider/openai-main": "old-key"}
+    cleared: list[str] = []
+
+    class _FakeStore:
+        def get(self, ref):
+            return store_data.get(ref, "")
+
+        def set(self, ref, value):
+            store_data[ref] = value
+            return True
+
+        def clear(self, ref):
+            cleared.append(ref)
+            store_data.pop(ref, None)
+
+    monkeypatch.setattr(models, "SecretStore", _FakeStore)
+    cfg = Config(tmp_path)
+    assert cfg.save() is True
+    dialog = ModernSettingsDialog(cfg, include_ai=True)
+    try:
+        dialog.no_move_check.setChecked(True)
+        dialog.ai_page.web_search_enabled.setChecked(True)
+        dialog.ai_page._on_clear_key()
+
+        real_save = dialog.config.save
+        fail_once = {"flag": True}
+
+        def _flaky_save():
+            if fail_once["flag"]:
+                fail_once["flag"] = False
+                return False
+            return real_save()
+
+        monkeypatch.setattr(dialog.config, "save", _flaky_save)
+        assert dialog._write_config() is False
+        # 首次落盘失败：绝不能提前清空系统钥匙串
+        assert cleared == []
+        assert store_data.get("provider/openai-main") == "old-key"
+
+        # 重试保存成功：所有改动必须真正写进磁盘，且钥匙串此时才清除
+        assert dialog._write_config() is True
+        reloaded = Config(tmp_path)
+        assert reloaded.get("no_move") is True
+        assert reloaded.chat_settings().web_search.enabled is True
+        assert "provider/openai-main" in cleared
+    finally:
+        dialog.close()
+        _qapp().processEvents()
+
+
+def test_open_and_close_settings_without_touching_tts_keeps_explicit_false(tmp_path, monkeypatch):
+    """未在设置页改动合成引擎时，打开后直接保存关闭不得把 voice_chat_tts_backend_explicit 误置为 True。"""
+    monkeypatch.setattr(settings_mod.autostart_mod, "is_enabled", lambda: False)
+    cfg = Config(tmp_path)
+    cfg.set("feature_activation", ["chat", "voice_chat"])
+    assert cfg.get("voice_chat_tts_backend_explicit") is False
+    assert cfg.save() is True
+    dialog = ModernSettingsDialog(cfg, include_ai=True)
+    try:
+        assert dialog._write_config() is True
+        reloaded = Config(tmp_path)
+        assert reloaded.get("voice_chat_tts_backend_explicit") is False
+    finally:
+        dialog.close()
+        _qapp().processEvents()
+

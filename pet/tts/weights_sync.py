@@ -47,7 +47,12 @@ def sync_gpt_sovits_weights(url, gpt_path="", sovits_path="", *, timeout: float 
             if callable(opener):
                 response = opener(req, timeout=timeout)
             else:
-                response = urllib.request.urlopen(req, timeout=timeout)
+                host = (urllib.parse.urlparse(target).hostname or "").strip().lower()
+                if host in ("127.0.0.1", "localhost", "::1"):
+                    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    response = direct.open(req, timeout=timeout)
+                else:
+                    response = urllib.request.urlopen(req, timeout=timeout)
             try:
                 response.read(4096)
             except Exception:

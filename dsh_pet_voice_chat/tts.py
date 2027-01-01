@@ -288,6 +288,8 @@ class DoubaoCloudTts:
     def open_stream(self, text: str, plan: dict | None = None) -> TtsStream:
         if not self._api_key:
             raise TtsUnavailable("no_key: 豆包 API Key 未配置")
+        if any(ord(ch) > 127 or ch in "\r\n" for ch in self._api_key):
+            raise TtsUnavailable("豆包 API Key 含非法字符（只能包含英文数字与常见符号），请重新填写")
         plan = plan or {}
         rate = int(plan.get("sample_rate", self._rate))
         voice_id = plan.get("voice_id", self._voice_id)
@@ -311,7 +313,20 @@ class DoubaoCloudTts:
         )
         try:
             resp = urllib.request.urlopen(req, timeout=self._timeout)
-        except (urllib.error.URLError, OSError) as exc:
+        except urllib.error.HTTPError as exc:
+            code = int(getattr(exc, "code", 0) or 0)
+            try:
+                exc.close()
+            except Exception:
+                pass
+            if code in (401, 403):
+                raise TtsUnavailable(f"豆包 API Key 无效或无语音合成权限（HTTP {code}），请检查设置") from exc
+            if code == 429:
+                raise TtsUnavailable("豆包语音合成请求过于频繁或额度不足（HTTP 429），请稍后再试") from exc
+            if code >= 500:
+                raise TtsUnavailable(f"豆包语音合成服务暂时不可用（HTTP {code}），请稍后重试") from exc
+            raise TtsUnavailable(f"豆包语音合成请求失败（HTTP {code}），请检查音色与参数配置") from exc
+        except (urllib.error.URLError, OSError, UnicodeEncodeError) as exc:
             raise TtsUnavailable(f"豆包 TTS 连接失败：{exc}") from exc
 
         def _chunks():

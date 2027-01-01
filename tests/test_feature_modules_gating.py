@@ -1816,9 +1816,11 @@ def test_ai_page_delete_provider_clears_keyring_and_never_reuses_id(tmp_path, mo
     assert pid in page2.settings.providers
     page2.provider_combo.setCurrentData(pid)
     page2._delete_provider()
+    # 删除服务商在保存前不得提前清空系统钥匙串（放弃改动/写盘失败时凭据不能丢失）
+    assert cleared == []
+    page2.save()
     assert f"provider/{pid}" in cleared
     assert f"provider/{pid}/vision" in cleared
-    page2.save()
     page3 = _AiSettingsPage(cfg)
     assert pid not in page3.settings.providers
     page3._add_provider()

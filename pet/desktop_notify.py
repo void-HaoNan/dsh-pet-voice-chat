@@ -20,6 +20,7 @@ class DesktopNotification(QWidget):
     """右下角常驻/限时通知气泡。"""
 
     clicked = Signal()
+    closed = Signal()
 
     _HEIGHT = 68
     _MARGIN = 16
@@ -236,8 +237,11 @@ class DesktopNotification(QWidget):
 
     def closeEvent(self, event) -> None:  # noqa: N802
         self._timer.stop()
+        was_closed = self._closed
         self._closed = True
         super().closeEvent(event)
+        if not was_closed:
+            self.closed.emit()
 
     def is_closed(self) -> bool:
         return self._closed
@@ -261,11 +265,25 @@ class DesktopNotification(QWidget):
 
 
 def position_stack(windows: list[QWidget]) -> None:
-    """把一组通知从右下角向上排列。"""
+    """把一组通知从右下角按各自实际高度逐个向上排列（高低混排不重叠）。"""
     screen = QGuiApplication.primaryScreen()
     if screen is None:
         return
-    alive = [w for w in windows if not (hasattr(w, "is_closed") and w.is_closed())]
+    available = screen.availableGeometry()
+    alive = [
+        w for w in windows
+        if isinstance(w, DesktopNotification)
+        and not (hasattr(w, "is_closed") and w.is_closed())
+    ]
+    cursor_bottom = available.bottom() - DesktopNotification._MARGIN
     for index, win in enumerate(alive):
-        if isinstance(win, DesktopNotification):
-            win.position_bottom_right(screen, index)
+        win._anchor_screen = screen
+        win._anchor_stack_index = index
+        win._positioned = True
+        x = max(
+            available.left() + win._MARGIN,
+            available.right() - win.width() - win._MARGIN,
+        )
+        y = max(available.top() + win._MARGIN, cursor_bottom - win.height())
+        win.move(x, y)
+        cursor_bottom = y - win._GAP

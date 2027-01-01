@@ -40,6 +40,15 @@ SPEAK_REJECT_MAX_RETRIES = 3
 _CODE_BLOCK = re.compile(r"```[\s\S]*?```|~~~[\s\S]*?~~~")
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
+_BARE_URL = re.compile(r"https?://\S+", re.I)
+_EMOJI = re.compile(
+    "["
+    "\U0001F300-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U0000FE0E-\U0000FE0F"
+    "\U0000200D"
+    "]+"
+)
 _INLINE_CODE = re.compile(r"`([^`]*)`")
 _HEADING = re.compile(r"^[ \t]{0,3}#{1,6}[ \t]*", re.M)
 _QUOTE = re.compile(r"^[ \t]{0,3}>[ \t]?", re.M)
@@ -89,6 +98,7 @@ def clean_for_speech(text: str) -> str:
     result = _CODE_BLOCK.sub(" 代码略 ", text)
     result = _IMAGE.sub(" ", result)
     result = _LINK.sub(r"\1", result)
+    result = _BARE_URL.sub(" ", result)
     result = _INLINE_CODE.sub(r"\1", result)
     result = _TABLE_RULE.sub("", result)
     result = _HEADING.sub("", result)
@@ -96,6 +106,7 @@ def clean_for_speech(text: str) -> str:
     result = _BULLET.sub("", result)
     result = _EMPHASIS.sub("", result)
     result = _ANGLE_TAG.sub(" ", result)
+    result = _EMOJI.sub("", result)
     lines = []
     for line in result.splitlines():
         collapsed = _SPACES.sub(" ", line).strip()

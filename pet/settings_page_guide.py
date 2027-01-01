@@ -707,7 +707,7 @@ class _PastEndPadding(QObject):
         laid_out = _tab_chrome(self._tabs) + max(minimum_height, rendered_height)
         if viewport.height() <= 0 or laid_out <= viewport.height():
             return 0
-        blocks = blocks_in_layout_order(root)
+        blocks = [(t, b) for t, b in blocks_in_layout_order(root) if not b.isHidden()]
         if not blocks:
             return 0
         last_top = blocks[-1][1].mapTo(root, QPoint(0, 0)).y() - 8

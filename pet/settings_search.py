@@ -137,6 +137,7 @@ ROW_ALIASES: dict[str, tuple[str, ...]] = {
     #    同时避开已由「密钥」占着的 `api_key`）；域名里的「对话」半边由「对话窗口」行兜住。
     #    键写小写：查询在 ``find_matches`` 里已 lowered，别名表按小写比对（同 ``dry-run``）。
     "ai 与对话": ("provider_list", "chat_ui_style"),
+    "模型与 api": ("provider_list",),
     #    自动化与联动 = 「开启主动识屏」（该域里最大的一块自动化，也是它的主开关；
     #    待办提醒、免打扰、编程助手提示音都是并列的配角，选谁当落点都不如它代表"自动"）。
     #    **但「主动识屏」页只在 Windows 建**（`modern_settings_dialog.py` 的
@@ -224,7 +225,14 @@ def find_matches(rows, query: str) -> list[SettingRow]:
     if not lowered:
         return []
     targets = _alias_targets(lowered)
-    keyword_hits = [row for row in rows if lowered in _row_text(row)]
+    keyword_hits = []
+    feature_card_hits = []
+    for row in rows:
+        if lowered in _row_text(row):
+            if str(row.objectName() or "").startswith("featureCard_"):
+                feature_card_hits.append(row)
+            else:
+                keyword_hits.append(row)
     group_memo: dict = {}  # 一次搜索内共享：同组几十行的祖先链只走一次
     group_hits = [
         row for row in rows
@@ -238,6 +246,8 @@ def find_matches(rows, query: str) -> list[SettingRow]:
             continue
         seen.add(id(row))
         ordered.append(row)
+    if not ordered and feature_card_hits:
+        ordered.extend(feature_card_hits)
     return ordered
 
 
@@ -272,7 +282,7 @@ SEARCH_HIDDEN_PREREQUISITES: dict[str, str] = {
     "collision_friction": "collision_enabled",
     "collision_mass_scale": "collision_enabled",
     "collision_impulse_cap": "collision_enabled",
-    "collision_sound_volume": "collision_enabled",
+    "collision_sound_volume": "collision_sound_enabled",
     "proactive_dry_run": "proactive_enabled",
     "proactive_preset": "proactive_enabled",
     "proactive_dwell": "proactive_enabled",
@@ -288,10 +298,40 @@ SEARCH_HIDDEN_PREREQUISITES: dict[str, str] = {
     "proactive_whitelist_add": "proactive_enabled",
     "proactive_memory_clear": "proactive_enabled",
     "voice_chat_doubao_key": "voice_chat_tts_backend",
+    "voice_chat_wake_word": "voice_chat_wake_word_enabled",
+    "voice_chat_tts_voice": "voice_chat_tts_backend",
+    "voice_chat_tts_url": "voice_chat_tts_backend",
+    "voice_chat_tts_autostart": "voice_chat_tts_backend",
+    "voice_chat_tts_service_dir": "voice_chat_tts_backend",
+    "voice_chat_tts_model_gpt": "voice_chat_tts_backend",
+    "voice_chat_tts_model_sovits": "voice_chat_tts_backend",
+    "voice_chat_tts_ref_audio": "voice_chat_tts_backend",
+    "voice_chat_tts_ref_text": "voice_chat_tts_backend",
+    "voice_chat_asr_url": "voice_chat_asr_backend",
+    "voice_chat_asr_service_dir": "voice_chat_asr_backend",
+    "voice_chat_asr_autostart": "voice_chat_asr_backend",
+    "voice_chat_asr_model_dir": "voice_chat_asr_backend",
+    "voice_chat_asr_device": "voice_chat_asr_backend",
+    "reasoning_effort": "thinking_mode",
+    "web_search_engine": "web_search_enabled",
+    "web_search_key": "web_search_enabled",
+    "web_search_max_results": "web_search_enabled",
+    "web_search_fetch_pages": "web_search_enabled",
+    "vision_model": "vision_same",
+    "vision_url": "vision_same",
+    "vision_key": "vision_same",
+    "chat_background_file": "chat_background_theme",
+    "chat_background_opacity": "chat_background_theme",
+    "chat_background_fill": "chat_background_theme",
+    "chat_bg_crops": "chat_background_theme",
+    "modern_chat_card_opacity": "chat_ui_style",
 }
 
-PREREQUISITE_OFF_KEYS: frozenset[str] = frozenset({"spawn_inherit_size"})
-PREREQUISITE_ADJUST_KEYS: frozenset[str] = frozenset({"voice_chat_tts_backend"})
+PREREQUISITE_OFF_KEYS: frozenset[str] = frozenset({"spawn_inherit_size", "vision_same"})
+PREREQUISITE_ADJUST_KEYS: frozenset[str] = frozenset({
+    "voice_chat_tts_backend", "voice_chat_asr_backend", "thinking_mode",
+    "chat_background_theme", "chat_ui_style",
+})
 
 DEPENDENCY_ROW_KEYS: dict[str, str] = {
     "self_talk_content": "self_talk",

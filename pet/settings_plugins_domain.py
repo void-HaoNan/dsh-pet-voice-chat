@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -133,9 +134,23 @@ class PluginsDomain(QWidget):
         layout.addWidget(panel)
         layout.addStretch(1)
 
-    def _set_action_status(self, text: str) -> None:
+    def _set_action_status(self, text: str, tone: str = "") -> None:
         self._action_message = str(text or "")
         self.action_status_label.setText(self._action_message)
+        clean_tone = str(tone or "").strip()
+        if not clean_tone and self._action_message:
+            if any(k in self._action_message for k in ("失败", "错误", "无法", "无效")):
+                clean_tone = "error"
+            elif any(k in self._action_message for k in ("重新打开", "重启")):
+                clean_tone = "warn"
+            elif any(k in self._action_message for k in ("已安装", "已更新", "已激活", "已卸载", "已重启")):
+                clean_tone = "ok"
+        if self.action_status_label.property("tone") != clean_tone:
+            self.action_status_label.setProperty("tone", clean_tone)
+            style = self.action_status_label.style()
+            if style is not None:
+                style.unpolish(self.action_status_label)
+                style.polish(self.action_status_label)
         self.action_status_label.setVisible(bool(self._action_message))
 
     def _build_empty_state(self) -> QFrame:
@@ -288,6 +303,7 @@ class PluginsDomain(QWidget):
             on_start_trial=(self._start_trial if has_run_action else None),
             on_activate=(self._open_activation if has_run_action else None),
             on_update=(self._update_plugin if item is not None else None),
+            on_restart=(self._restart_plugin if not self.standalone else None),
             parent=self.list_host,
         )
         self.plugin_cards[plugin_id] = {
@@ -363,6 +379,25 @@ class PluginsDomain(QWidget):
 
     # ------------------------------------------------------------ 卡片动作
 
+    def _restart_plugin(self, plugin_id: str) -> bool:
+        host = self.plugin_host
+        self._set_action_status("")
+        restart = getattr(host, "restart_plugin", None)
+        if not callable(restart):
+            self._set_action_status("当前宿主不支持重启插件。", tone="warn")
+            return False
+        try:
+            ok = bool(restart(plugin_id))
+        except Exception as exc:  # noqa: BLE001
+            ok = False
+            self._set_action_status(f"重启插件失败：{exc}", tone="error")
+        if ok:
+            self._set_action_status("插件已重启。", tone="ok")
+        elif not self._action_message:
+            self._set_action_status("插件未能重启，请查看诊断信息。", tone="error")
+        self.refresh()
+        return ok
+
     def _toggle_plugin(self, plugin_id: str, enabled: bool) -> bool:
         host = self.plugin_host
         self._set_action_status("")
@@ -378,6 +413,8 @@ class PluginsDomain(QWidget):
             self._set_action_status(f"操作失败：{exc}")
         if not ok and not self._action_message:
             self._set_action_status("插件状态更新失败。")
+        elif ok and enabled and self.standalone:
+            self._set_action_status("插件已启用，关闭并重新打开「桌宠设置」后可配置插件选项与许可。")
         self.refresh()
         return ok
 
@@ -484,7 +521,16 @@ class PluginsDomain(QWidget):
             self.dialog, self.config, self.plugin_host, plugin_id,
             standalone=self.standalone, parent=self.window())
         dialog.exec()
+        uninstalled = bool(getattr(dialog, "_uninstalled", False))
+        plugin_name = (
+            dialog._plugin_name()
+            if callable(getattr(dialog, "_plugin_name", None))
+            else plugin_id
+        )
         dialog.deleteLater()
+        if uninstalled:
+            self._set_action_status(
+                f"已卸载插件「{plugin_name}」（配置与许可数据已保留）。", tone="ok")
         self.refresh()
         return dialog
 
@@ -514,17 +560,36 @@ class PluginsDomain(QWidget):
         selected, _filter = QFileDialog.getOpenFileName(
             self, "选择插件包", "", "插件包 (*.zip);;所有文件 (*)")
         if selected:
-            self.install_package(selected)
+            self.install_package(selected, interactive_overwrite=True)
 
     def _choose_dir(self) -> None:
         selected = QFileDialog.getExistingDirectory(self, "选择插件文件夹")
         if selected:
-            self.install_package(selected)
+            self.install_package(selected, interactive_overwrite=True)
 
-    def install_package(self, package_path: str) -> bool:
+    def _confirm_overwrite(self, message: str) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setWindowTitle("覆盖重新安装插件")
+        box.setText("已安装相同版本的插件，是否覆盖重新安装？")
+        box.setInformativeText(
+            f"{message}\n\n覆盖安装会保留你现有的插件配置与激活许可。"
+        )
+        cancel_btn = box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+        ok_btn = box.addButton("覆盖安装", QMessageBox.ButtonRole.AcceptRole)
+        box.setDefaultButton(cancel_btn)
+        box.setEscapeButton(cancel_btn)
+        try:
+            box.exec()
+            return box.clickedButton() is ok_btn
+        finally:
+            box.deleteLater()
+
+    def install_package(self, package_path: str, *, force: bool = False,
+                        interactive_overwrite: bool = False) -> bool:
         path = str(package_path or "").strip()
         if not path:
-            self._set_action_status("未选择插件包。")
+            self._set_action_status("未选择插件包。", tone="warn")
             return False
         try:
             from . import updater
@@ -537,12 +602,47 @@ class PluginsDomain(QWidget):
                 require_signature=True,
                 allow_new=True,
                 require_enabled=False,
+                force=force,
             )
+            if (
+                interactive_overwrite
+                and not force
+                and isinstance(result, Mapping)
+                and str(result.get("status") or "") == "up_to_date"
+            ):
+                if self._confirm_overwrite(str(result.get("message") or "")):
+                    result = updater.install_plugin_package(
+                        path,
+                        plugins_dir=getattr(self.plugin_host, "plugins_dir", None),
+                        config=self.config,
+                        core_version=CORE_VERSION,
+                        public_key=PLUGIN_TRUSTED_PUBLIC_KEY,
+                        require_signature=True,
+                        allow_new=True,
+                        require_enabled=False,
+                        force=True,
+                    )
         except Exception as exc:  # noqa: BLE001
-            self._set_action_status(f"安装失败：{exc}")
+            self._set_action_status(f"安装失败：{exc}", tone="error")
             return False
+        plugin_id = str((result or {}).get("plugin_id") or "").strip()
         message = str((result or {}).get("message") or "插件包已安装。")
-        self._set_action_status(message)
+        host = self.plugin_host
+        if host is not None and plugin_id:
+            if not self.standalone and callable(getattr(host, "is_enabled", None)):
+                try:
+                    if host.is_enabled(plugin_id):
+                        reload_fn = getattr(host, "reload", None)
+                        if callable(reload_fn):
+                            reload_fn()
+                            message += "（已自动热重载）"
+                    elif (result or {}).get("status") == "installed":
+                        message += "。打开右侧开关启用后，点「设置」即可配置。"
+                except Exception:  # noqa: BLE001
+                    log.debug("安装插件后刷新宿主失败", exc_info=True)
+            elif (result or {}).get("status") == "installed":
+                message += "。打开右侧开关启用后，重新打开设置即可配置。"
+        self._set_action_status(message, tone="ok")
         self.refresh()
         return True
 

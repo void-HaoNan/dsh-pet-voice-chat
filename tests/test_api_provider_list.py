@@ -47,6 +47,50 @@ def test_modern_ai_page_provider_list_add_switch_delete(tmp_path, monkeypatch):
         _app().processEvents()
 
 
+def test_duplicate_current_provider_copies_unsaved_draft_and_vision_key(tmp_path, monkeypatch):
+    """复制当前服务必须复制表单里尚未保存的草稿与视觉 Key，而非退回旧磁盘值。"""
+    from pet.chat import models
+
+    store_data = {"provider/openai-main": "chat-old", "provider/openai-main/vision": "vis-old"}
+
+    class _FakeStore:
+        def get(self, ref):
+            return store_data.get(ref, "")
+
+        def set(self, ref, value):
+            store_data[ref] = value
+            return True
+
+        def clear(self, ref):
+            store_data.pop(ref, None)
+
+    monkeypatch.setattr(models, "SecretStore", _FakeStore)
+    cfg = Config(tmp_path)
+    _app()
+    from pet.chat.ai_settings_page import _AiSettingsPage
+
+    page = _AiSettingsPage(cfg)
+    page.name.setText("草稿名")
+    page.url.setText("https://draft.example.com")
+    page.model.setText("draft-model-x")
+    page.key.setText("draft-chat-key")
+    page.vision_same.setChecked(False)
+    page.vision_url.setText("https://vision.example.com")
+    page.vision_model.setText("draft-vision-m")
+    page.vision_key.setText("draft-vision-key")
+
+    page._add_provider()
+    dup_id = page.settings.active_provider
+    assert page.name.text() == "草稿名 副本"
+    assert page.url.text() == "https://draft.example.com"
+    assert page.model.text() == "draft-model-x"
+    assert page.vision_url.text() == "https://vision.example.com"
+    assert page.vision_model.text() == "draft-vision-m"
+    assert page._provider_drafts[dup_id]["key"] == "draft-chat-key"
+    assert page._provider_drafts[dup_id]["vision_key"] == "draft-vision-key"
+
+
+
 
 
 

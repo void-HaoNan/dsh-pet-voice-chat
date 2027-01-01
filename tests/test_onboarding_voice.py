@@ -289,11 +289,17 @@ def test_tts_doubao_key_can_be_entered_on_tts_page_and_shares_with_asr(tmp_path,
         assert wizard.tts_key_status_label.isHidden() is True
         assert wizard.tts_doubao_key_edit.isHidden() is False
         assert "同时开通" in wizard.tts_doubao_notice.text()
+        # 逐字符输入：敲下第 1 个字符时输入框不能立刻隐藏/禁用，用户必须能输完整个 Key
+        wizard.tts_doubao_key_edit.setText("d")
+        _qapp().processEvents()
+        assert wizard.tts_doubao_key_edit.isHidden() is False
+        assert wizard.tts_doubao_key_edit.isEnabled() is True
         wizard.tts_doubao_key_edit.setText("db-shared-2")
         _qapp().processEvents()
         assert wizard.asr_doubao_key_edit.text() == "db-shared-2"
         assert wizard.tts_key_status_label.isHidden() is False
-        assert wizard.tts_doubao_key_edit.isHidden() is True
+        assert wizard.tts_doubao_key_edit.isHidden() is False
+        assert wizard.tts_doubao_key_edit.isEnabled() is True
         assert "已共用" in wizard.tts_key_status_label.text()
         wizard.next_button.click()
         assert wizard.stack.currentIndex() == 4

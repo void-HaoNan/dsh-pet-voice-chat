@@ -5032,10 +5032,12 @@ class AppShell:
             return
         from .hotkeys import ACTIONS
 
+        chat_active = feature_activation_mod.is_active("chat")
         vision_active = feature_activation_mod.is_active("vision")
         voice_chat_active = feature_activation_mod.is_active("voice_chat")
         bindings = {
             action: self.config.get(key) for action, key in ACTIONS.items()
+            if chat_active or action != "open_chat"
             if vision_active or action not in _VISION_HOTKEY_ACTIONS
             if voice_chat_active or action not in _VOICE_CHAT_HOTKEY_ACTIONS
         }
@@ -5045,6 +5047,8 @@ class AppShell:
             "screen_capture": self._hotkey_screen_capture,
             "voice_chat_toggle": self._hotkey_voice_chat,
         }
+        if not chat_active:
+            callbacks.pop("open_chat", None)
         if not vision_active:
             callbacks = {a: cb for a, cb in callbacks.items()
                          if a not in _VISION_HOTKEY_ACTIONS}
@@ -5058,6 +5062,16 @@ class AppShell:
             return
         for action, text, reason in failures:
             logging.warning("全局快捷键未生效：%s（%s）%s", action, text, reason)
+        if failures:
+            lines = [f"{text}：{reason}" for _a, text, reason in failures[:3]]
+            try:
+                self.system_notify(
+                    "部分全局快捷键未生效",
+                    "\n".join(lines),
+                    duration_ms=6500,
+                )
+            except Exception:  # noqa: BLE001
+                logging.debug("弹出快捷键失败提示异常", exc_info=True)
 
     def _hotkey_overlay(self):
         return getattr(self, "_overlay_shell", None)
@@ -6649,6 +6663,7 @@ class AppShell:
             duration_ms=int(duration_ms),
         )
         self._toast_windows.append(toast)
+        toast.closed.connect(self._prune_toasts)
         toast.destroyed.connect(lambda _obj=None: self._prune_toasts())
         toast.show()
         position_stack(self._toast_windows)

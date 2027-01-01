@@ -894,8 +894,14 @@ class ShellOverlayWindow(OverlayWindow):
         if target is None:
             event.ignore()
             return
-        menu = builder(target)
-        menu.exec(event.globalPos())
+        self._note_user_input()
+        self._note_kinetic()
+        self._begin_context_menu_bubble_suppression()
+        try:
+            menu = builder(target)
+            menu.exec(event.globalPos())
+        finally:
+            self._end_context_menu_bubble_suppression()
         try:
             menu._await_destroyed = True
         except Exception:
@@ -903,6 +909,26 @@ class ShellOverlayWindow(OverlayWindow):
         self._dispatch_deferred_menu_callbacks(menu)
         release_menu_tree(menu)
         event.accept()
+
+    def _begin_context_menu_bubble_suppression(self) -> None:
+        self._context_menu_open = True
+        self._context_menu_bubble_suppressed = True
+        hook = getattr(self, "_hide_bubbles_for_menu", None)
+        if callable(hook):
+            try:
+                hook()
+            except Exception:  # noqa: BLE001
+                logging.debug("右键菜单隐藏气泡失败", exc_info=True)
+
+    def _end_context_menu_bubble_suppression(self) -> None:
+        self._context_menu_open = False
+        self._context_menu_bubble_suppressed = False
+        restore = getattr(self, "_restore_bubbles_after_menu", None)
+        if callable(restore):
+            try:
+                restore()
+            except Exception:  # noqa: BLE001
+                logging.debug("右键菜单恢复气泡失败", exc_info=True)
 
     def _dispatch_deferred_menu_callbacks(self, menu) -> None:
         """菜单关闭后派发挂起命令（window.py ``_show_context_menu`` 尾部等价物）。
@@ -912,7 +938,10 @@ class ShellOverlayWindow(OverlayWindow):
         避免新开顶层窗口被抑制/失焦。定时器 context 绑**本窗**（长寿命）而不是
         菜单：菜单销毁后绑定菜单的定时器会随对象消失、命令永远不执行。
         """
-        from .context_menus.shared import take_deferred_menu_callbacks
+        from .context_menus.shared import (
+            has_busy_icon_pool,
+            take_deferred_menu_callbacks,
+        )
 
         callbacks = take_deferred_menu_callbacks(menu)
         if not callbacks:
@@ -929,6 +958,10 @@ class ShellOverlayWindow(OverlayWindow):
                 QTimer.singleShot(0, self, dispatch)
             except RuntimeError:
                 return
+
+        if has_busy_icon_pool(menu):
+            QTimer.singleShot(0, self, dispatch)
+            return
 
         destroyed = getattr(menu, "destroyed", None)
         wait_destroyed = bool(getattr(menu, "_await_destroyed", False)) or (
@@ -961,8 +994,14 @@ class ShellOverlayWindow(OverlayWindow):
         target = self.sprite_at(self.mapFromGlobal(global_pos))
         if target is None:
             return
-        menu = builder(target)
-        menu.exec(global_pos)
+        self._note_user_input()
+        self._note_kinetic()
+        self._begin_context_menu_bubble_suppression()
+        try:
+            menu = builder(target)
+            menu.exec(global_pos)
+        finally:
+            self._end_context_menu_bubble_suppression()
         try:
             menu._await_destroyed = True
         except Exception:
@@ -1510,6 +1549,7 @@ class OverlayShell(QObject):
         from .sprite_menu_facade import build_sprite_full_menu
         overlay._full_menu_builder = (
             lambda target: build_sprite_full_menu(self, target))
+        overlay._hide_bubbles_for_menu = self._hide_bubble_for_menu
         overlay._through_changed = self._on_user_through_changed
         overlay._grab_finished_cb = self._on_grab_finished
         # 多窗（混合缩放）跨屏：拖到另一块屏就把这只交给那块屏的窗
@@ -4153,7 +4193,7 @@ class OverlayShell(QObject):
             for label, callback in (("生成 / 恢复桌宠", self.spawn_pet),
                                     ("打开配置目录", self.open_config_dir),
                                     ("slot0 设置", self.open_settings_for),
-                                    ("退出应用", self.app.quit)):
+                                    ("退出应用", self._request_app_quit)):
                 button = QPushButton(label)
                 button.clicked.connect(callback)
                 layout.addWidget(button)
@@ -4296,7 +4336,7 @@ class OverlayShell(QObject):
         menu.addSeparator()
         # 「退出」刻意不延迟：它不是窗面动作，而是结束本进程（会话中被抑制的对象
         # 在退出路径上不存在），legacy 托盘同样是裸 addAction——两边同判断。
-        menu.addAction("退出", self.app.quit)
+        menu.addAction("退出", self._request_app_quit)
         old = self._tray_menu
         self.tray.setContextMenu(menu)  # 新菜单先接管，旧菜单才允许释放（F5）
         self._tray_menu = menu
@@ -4374,7 +4414,11 @@ class OverlayShell(QObject):
         表现为「点一下瞬移回原来贴的那条边」。托盘主宠/子宠与设置重置三个入口都走
         本方法，故一处收口即同惠。
         """
+        if sprite is None:
+            return
         host = self.host_for_sprite(sprite)
+        if host is None:
+            return
         if getattr(host.probe, "active", False):
             host.probe.cancel(sprite, "return_corner")
         sprite.set_pos(self._default_corner_pos(
@@ -5722,18 +5766,29 @@ class OverlayShell(QObject):
             return self._default_corner_pos(bounds, sprite.rect())
         index = len(self._spawned) + 1
         main_body = self.sprite.body_rect()
-        pos = QPointF(main_body.x() + main_body.width() + 24 * index,
-                      main_body.y())
         body = sprite.body_rect()
         offset = QPointF(body.x() - sprite.rect().x(),
                          body.y() - sprite.rect().y())
-        proposed = QRectF(pos.x() + offset.x(), pos.y() + offset.y(),
-                          body.width(), body.height())
-        if QRectF(bounds).contains(proposed):
-            return pos
-        # 错开之后越过这块屏的右缘：落回这块屏的右下角（活动区是整桌面，越界
-        # 会把它生到隔壁屏上去——"新宠自主宠向右错开"只在同一块屏内成立）
+        # 先试向右错开；主宠默认在右下角向右会越界，则改为向左错开，避免新宠 100% 叠在主宠正上方
+        candidates = (
+            QPointF(main_body.x() + main_body.width() + 24 * index, main_body.y()),
+            QPointF(main_body.x() - body.width() - 24 * index, main_body.y()),
+        )
+        for pos in candidates:
+            proposed = QRectF(pos.x() + offset.x(), pos.y() + offset.y(),
+                              body.width(), body.height())
+            if QRectF(bounds).contains(proposed):
+                return pos
         return self._default_corner_pos(bounds, sprite.rect())
+
+    def _request_app_quit(self) -> None:
+        """统一走 AppShell.request_app_quit，保障进程内未保存设置闸门生效。"""
+        app_shell = getattr(getattr(self, "_instance", None), "shell", None)
+        requester = getattr(app_shell, "request_app_quit", None)
+        if callable(requester):
+            requester()
+            return
+        self.app.quit()
 
     def _restore_spawned_pets(self) -> None:
         """D5：启动恢复依据 = 活跃宠清单（**不是** slot 配置存在）。
@@ -6157,14 +6212,21 @@ class OverlayShell(QObject):
     def open_settings_for(self, sprite=None) -> bool:
         """按被点 sprite 的 config 身份打开设置页（D13 落点）。
 
-        返回 True = 已交给独立设置进程（与 ``AppShell.open_settings_process``
-        同义）。只认 AppShell 的 opener：拿不到（测试替身）或开关关闭 → False；
-        overlay 拓扑没有 PetWindow 可挂 parent，故不做进程内回退。
-
-        交不出去时必须给可见反馈（``_notify_settings_unavailable``）：菜单项看着
-        可用、点下去毫无反应是最难自查的一类"坏了"。
+        有已启用插件需要真实 PluginHost 运行态时，主宠优先走进程内设置窗，
+        避免独立子进程里看不到插件设置项与许可；其余路径沿用独立设置进程。
         """
-        opener = getattr(getattr(self._instance, "shell", None),
+        instance = getattr(self, "_instance", None)
+        if sprite is None or sprite is self.sprite:
+            need_inprocess = getattr(instance, "_plugin_settings_need_inprocess", None)
+            open_inprocess = getattr(instance, "open_modern_settings", None)
+            if callable(need_inprocess) and callable(open_inprocess):
+                try:
+                    if need_inprocess():
+                        open_inprocess()
+                        return True
+                except Exception:  # noqa: BLE001
+                    logging.exception("检查插件进程内设置路由失败")
+        opener = getattr(getattr(instance, "shell", None),
                          "open_settings_process", None)
         if not callable(opener):
             return False

@@ -472,7 +472,7 @@ class SelectionOverlay(QWidget):
         pad_x, pad_y = 8, 4
         chip_w = text_w + 2 * pad_x
         chip_h = metrics.height() + 2 * pad_y
-        x = hole.left()
+        x = max(0, min(hole.left(), self.width() - chip_w - 4))
         y = hole.top() - chip_h - _LABEL_GAP
         if y < 0:
             y = hole.top() + _LABEL_GAP

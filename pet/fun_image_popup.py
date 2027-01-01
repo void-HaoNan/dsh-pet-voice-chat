@@ -178,6 +178,13 @@ class OjingjingWindow(QWidget):
         self._drag_start = None
         self._window_start = None
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt API
+        if event.key() == Qt.Key.Key_Escape:
+            self.close()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
         if event.button() == Qt.MouseButton.LeftButton:
             self.begin_drag_at(event.globalPosition().toPoint())
@@ -230,6 +237,8 @@ class OjingjingWindowManager:
             available = screen.availableGeometry()
             x = available.center().x() - window.width() // 2 + offset
             y = available.center().y() - window.height() // 2 + offset
+            x = max(available.left() + 8, min(x, available.right() - window.width() - 8))
+            y = max(available.top() + 8, min(y, available.bottom() - window.height() - 8))
             window.move(x, y)
         self.windows.append(window)
         if show:

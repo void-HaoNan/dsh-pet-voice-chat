@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from . import embedding, extract, migrate, policy, retrieval, schema, text
+from . import text as _text_mod
 from .consolidate import (
     MAX_ENTRIES_PER_LLM_CALL,
     MAX_LLM_CALLS_PER_RUN,
@@ -1191,7 +1192,7 @@ class MemoryService:
         actor: str = "danmaku",
     ) -> Entry | None:
         """写弹幕记忆：默认聚合 topic 摘要（public/TTL 7 天），或单条明确记忆。"""
-        moment = _coerce_datetime(now) or self._now_dt() or text.now_of()
+        moment = _coerce_datetime(now) or self._now_dt() or _text_mod.now_of()
         if text is None and isinstance(events, str):
             text = events
             events = None

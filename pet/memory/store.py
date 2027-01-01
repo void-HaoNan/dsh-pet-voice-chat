@@ -100,8 +100,7 @@ class MemoryStore:
                 return
             if checkpoint:
                 try:
-                    if self._fts_enabled:
-                        self._conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+                    self._conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
                 except sqlite3.Error:
                     pass
             self._conn.close()
@@ -835,8 +834,6 @@ class MemoryStore:
         if upper not in _CHECKPOINT_MODES:
             raise ValueError(f"不支持的 checkpoint 模式: {mode}")
         with self._lock:
-            if not self._fts_enabled:
-                return None
             row = self._connection().execute(
                 f"PRAGMA wal_checkpoint({upper})").fetchone()
             return tuple(row) if row is not None else None

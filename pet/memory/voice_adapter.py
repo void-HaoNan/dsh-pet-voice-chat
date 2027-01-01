@@ -300,6 +300,20 @@ class VoiceMemoryAdapter:
                 return False
         return True
 
+    def close(self) -> None:
+        """关闭底层 MemoryService 连接（幂等；语音服务 stop 时调用防止句柄泄漏）。"""
+        service = self._service
+        self._service = None
+        if service is None:
+            return
+        close_fn = getattr(service, "close", None)
+        if callable(close_fn):
+            try:
+                with self._lock:
+                    close_fn()
+            except Exception as exc:  # noqa: BLE001
+                self._log_failure("关闭", exc)
+
     def recall(self, query: str, channel: str | None = None, **kwargs) -> str:
         """召回当前查询相关的记忆文本；失败/空服务/开关关闭返回空串。"""
         query_text = str(query or "").strip()

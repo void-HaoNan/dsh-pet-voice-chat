@@ -595,7 +595,8 @@ def _resolve_voice_memory_provider(config, *, log=print,
         return None
     if memory_service is not None:
         try:
-            return VoiceMemoryAdapter(memory_service, channel="mic", log=log)
+            return VoiceMemoryAdapter(
+                memory_service, channel="mic", log=log, config=config)
         except Exception as exc:
             try:
                 log(f"[voice] 语音记忆适配器包装失败（{type(exc).__name__}）")
@@ -708,7 +709,8 @@ def build_voice_chat_service(config, *, log=print, memory_service=None,
                 sovits_path=sovits_weights, log_fn=log)
     else:
         tts = DoubaoCloudTts(
-            asr_key, voice_id=config.get("voice_chat_tts_voice") or _DEFAULT_CLOUD_VOICE,
+            str(doubao_key or ""),
+            voice_id=config.get("voice_chat_tts_voice") or _DEFAULT_CLOUD_VOICE,
             language=tts_language)
 
     # 人设入口：与聊天窗/快速对话/看看屏幕共用同一个有效人设（角色 manifest

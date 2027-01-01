@@ -329,6 +329,19 @@ def add_tray_action(menu: QMenu, text: str, callback):
     return action
 
 
+def has_busy_icon_pool(menu: QMenu) -> bool:
+    """菜单子树里是否仍有动画缩略图解码线程在跑（避免延迟命令被析构轮询拖慢 3s）。"""
+    for submenu in menu.findChildren(QMenu):
+        pool = getattr(submenu, "_animation_icon_pool", None)
+        if pool is not None:
+            try:
+                if not pool.waitForDone(0):
+                    return True
+            except RuntimeError:
+                continue
+    return False
+
+
 def release_menu_tree(menu: QMenu) -> None:
     """释放整棵右键菜单树（``menu.exec()`` 返回后必须调用一次）。
 
@@ -795,7 +808,9 @@ def end_quiet_mode(pet) -> list[str]:
 
     state = quiet_mode.shared_quiet_state()
     state.end_now()
-    items = state.take_report()
+    cfg = getattr(pet, "cfg", None)
+    also_fs = bool(cfg.get("quiet_also_on_fullscreen", True)) if cfg is not None else True
+    items = state.take_report(also_on_fullscreen=also_fs)
     if items is None:
         # 仍处于（全屏等效）免打扰：此刻不该汇报，退出全屏时由轮询表接手。
         return []

@@ -376,6 +376,7 @@ def verify_ed25519(public_key, message: bytes, signature) -> bool:
 @dataclass
 class _Runtime:
     module: Any = None
+    module_prefix: str = ""
     plugin: Any = None
     context: PluginContext | None = None
     sources: list[Any] = field(default_factory=list)
@@ -795,9 +796,11 @@ class PluginRegistry:
             rec.runtime = _Runtime()
             if rec.state not in ("invalid", "incompatible"):
                 rec.state = "disabled"
-            if runtime.plugin is not None or runtime.context is not None or runtime.sources:
-                self._shutdown_runtime_parts(runtime, plugin_id)
-            return True
+        # 锁外停插件与数据源：插件线程在 stop().join() 期间可能回调 status/emit 拿 self._lock，
+        # 持锁调用会触发 AB-BA 死锁卡死主线程。
+        if runtime.plugin is not None or runtime.context is not None or runtime.sources:
+            self._shutdown_runtime_parts(runtime, plugin_id)
+        return True
 
     def enable_feature(self, plugin_id: str, feature_id: str, enabled: bool = True) -> bool:
         """手动启用/停用插件功能（``live_danmaku`` 默认关，必须显式启用）。"""
@@ -872,9 +875,9 @@ class PluginRegistry:
 
     def stop_all(self) -> list[str]:
         """停止所有运行中的插件（重复调用安全）。"""
+        to_shutdown: list[tuple[str, _Runtime]] = []
         with self._lock:
             self._started = False
-            stopped: list[str] = []
             for pid, rec in self._records.items():
                 runtime = rec.runtime
                 if runtime.plugin is None and runtime.context is None and not runtime.sources:
@@ -882,9 +885,12 @@ class PluginRegistry:
                 rec.runtime = _Runtime()
                 if rec.state in ("running", "starting"):
                     rec.state = "stopped" if rec.enabled else "disabled"
-                self._shutdown_runtime_parts(runtime, pid)
-                stopped.append(pid)
-            return stopped
+                to_shutdown.append((pid, runtime))
+        stopped: list[str] = []
+        for pid, runtime in to_shutdown:
+            self._shutdown_runtime_parts(runtime, pid)
+            stopped.append(pid)
+        return stopped
 
     def load_plugins(self) -> list[dict]:
         """启动入口：发现插件并按持久化启用状态启动。"""
@@ -902,6 +908,7 @@ class PluginRegistry:
         return self.load_plugins()
 
     def start_plugin(self, plugin_id: str) -> bool:
+        old_runtime: _Runtime | None = None
         with self._lock:
             rec = self._records.get(plugin_id)
             if rec is None or not rec.installed or not rec.enabled:
@@ -931,7 +938,6 @@ class PluginRegistry:
             if rec.runtime.plugin is not None or rec.runtime.context is not None:
                 old_runtime = rec.runtime
                 rec.runtime = _Runtime()
-                self._shutdown_runtime_parts(old_runtime, plugin_id)
 
             runtime = _Runtime()
             data_dir = self.plugin_data_dir(plugin_id)
@@ -954,41 +960,66 @@ class PluginRegistry:
             rec.runtime = runtime
             rec.state = "starting"
             failures_before = rec.total_failures
-            try:
-                module = self._load_entrypoint_module(rec, entry_path)
-                runtime.module = module
-                _kind, _target, attr = split_entrypoint(rec.manifest.entrypoint)
-                plugin = self._instantiate_plugin(module, attr or None)
-                runtime.plugin = plugin
-                plugin.start(context)
-            except Exception as exc:  # noqa: BLE001 - 插件异常隔离
-                self._fail_start_locked(rec, f"插件启动失败：{exc}")
-                return False
-            if rec.state == "fault":
-                old_runtime = rec.runtime
-                rec.runtime = _Runtime()
-                self._shutdown_runtime_parts(old_runtime, plugin_id)
-                return False
-            if rec.total_failures == failures_before:
-                rec.consecutive_failures = 0
-                rec.error = ""
-            for source in list(runtime.sources):
-                try:
-                    source.start(self._source_emit(plugin_id), self._source_status(plugin_id))
-                except Exception as exc:  # noqa: BLE001
-                    self._fail_start_locked(rec, f"事件源启动失败：{exc}")
-                    return False
-                if rec.state == "fault":
-                    old_runtime = rec.runtime
+            manifest = rec.manifest
+        if old_runtime is not None:
+            self._shutdown_runtime_parts(old_runtime, plugin_id)
+        try:
+            module, prefix = self._load_entrypoint_module(rec, entry_path)
+            runtime.module = module
+            runtime.module_prefix = prefix
+            _kind, _target, attr = split_entrypoint(manifest.entrypoint)
+            plugin = self._instantiate_plugin(module, attr or None)
+            runtime.plugin = plugin
+            plugin.start(context)
+        except Exception as exc:  # noqa: BLE001 - 插件异常隔离
+            self._fail_start(plugin_id, runtime, f"插件启动失败：{exc}")
+            return False
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            if rec is None or rec.runtime is not runtime or rec.state == "fault":
+                cleanup_runtime = runtime
+                if rec is not None and rec.runtime is runtime:
                     rec.runtime = _Runtime()
-                    self._shutdown_runtime_parts(old_runtime, plugin_id)
-                    return False
-            rec.state = "running"
-            rec.last_started_at = time.time()
-            return True
+            else:
+                cleanup_runtime = None
+                if rec.total_failures == failures_before:
+                    rec.consecutive_failures = 0
+                    rec.error = ""
+                sources = list(runtime.sources)
+        if cleanup_runtime is not None:
+            self._shutdown_runtime_parts(cleanup_runtime, plugin_id)
+            return False
+        for source in sources:
+            try:
+                source.start(self._source_emit(plugin_id), self._source_status(plugin_id))
+            except Exception as exc:  # noqa: BLE001
+                self._fail_start(plugin_id, runtime, f"事件源启动失败：{exc}")
+                return False
+            with self._lock:
+                rec = self._records.get(plugin_id)
+                aborted = rec is None or rec.runtime is not runtime or rec.state == "fault"
+                if aborted and rec is not None and rec.runtime is runtime:
+                    rec.runtime = _Runtime()
+            if aborted:
+                self._shutdown_runtime_parts(runtime, plugin_id)
+                return False
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            if rec is None or rec.runtime is not runtime or rec.state == "fault":
+                aborted = True
+                if rec is not None and rec.runtime is runtime:
+                    rec.runtime = _Runtime()
+            else:
+                aborted = False
+                rec.state = "running"
+                rec.last_started_at = time.time()
+        if aborted:
+            self._shutdown_runtime_parts(runtime, plugin_id)
+            return False
+        return True
 
     def restart_plugin(self, plugin_id: str) -> bool:
-        """重启已启用插件；功能开关变化后重新注册 source / policy / settings domain。"""
+        """重启已启用插件；清零故障计数并重新注册 source / policy / settings domain。"""
         with self._lock:
             rec = self._records.get(plugin_id)
             if rec is None or not rec.enabled:
@@ -998,7 +1029,67 @@ class PluginRegistry:
             rec = self._records.get(plugin_id)
             if rec is None or not rec.enabled:
                 return False
+            rec.consecutive_failures = 0
+            rec.error = ""
+            if rec.state == "fault":
+                rec.state = "stopped"
         return self.start_plugin(plugin_id)
+
+    def uninstall_plugin(self, plugin_id: str, *, keep_data: bool = True) -> dict:
+        """卸载已安装插件：先停用并释放模块，再删除 plugins/<id> 目录。
+
+        默认 ``keep_data=True`` 保留 ``plugin-data/<id>``（含用户配置与激活许可），
+        重装后无需重新配置或重新激活。
+        """
+        pid = str(plugin_id or "").strip()
+        if not pid:
+            return {"ok": False, "message": "插件 ID 不能为空。"}
+        try:
+            safe_pid = _safe_component(pid, "插件 ID")
+        except PluginManifestError as exc:
+            return {"ok": False, "message": str(exc)}
+        self.disable(safe_pid)
+        root_resolved = self.plugins_dir.resolve(strict=False)
+        target_dir = (self.plugins_dir / safe_pid).resolve(strict=False)
+        if not target_dir.is_relative_to(root_resolved) or target_dir == root_resolved:
+            return {"ok": False, "message": f"插件目录越界，拒绝卸载：{target_dir}"}
+        if target_dir.exists():
+            import shutil
+
+            last_exc: Exception | None = None
+            for attempt in range(4):
+                try:
+                    shutil.rmtree(target_dir)
+                    last_exc = None
+                    break
+                except PermissionError as exc:
+                    last_exc = exc
+                    time.sleep(0.05 * (attempt + 1))
+                except OSError as exc:
+                    last_exc = exc
+                    break
+            if last_exc is not None:
+                return {"ok": False, "message": f"卸载失败（文件可能被占用）：{last_exc}"}
+        if not keep_data:
+            data_dir = self.plugin_data_dir(safe_pid).resolve(strict=False)
+            data_root = self.data_dir.resolve(strict=False)
+            if data_dir.is_relative_to(data_root) and data_dir != data_root and data_dir.exists():
+                import shutil
+
+                shutil.rmtree(data_dir, ignore_errors=True)
+        with self._lock:
+            self._records.pop(safe_pid, None)
+            plugins_state = self._state.get("plugins")
+            if isinstance(plugins_state, dict):
+                plugins_state.pop(safe_pid, None)
+            self._save_state_locked()
+        note = "（已保留你的插件设置与许可数据）" if keep_data else ""
+        return {
+            "ok": True,
+            "plugin_id": safe_pid,
+            "kept_data": bool(keep_data),
+            "message": f"已卸载插件「{safe_pid}」{note}",
+        }
 
     def stop_plugin(self, plugin_id: str) -> bool:
         with self._lock:
@@ -1009,9 +1100,9 @@ class PluginRegistry:
             rec.runtime = _Runtime()
             if rec.state not in ("invalid", "incompatible"):
                 rec.state = "stopped" if rec.enabled else "disabled"
-            if runtime.plugin is not None or runtime.context is not None or runtime.sources:
-                self._shutdown_runtime_parts(runtime, plugin_id)
-            return True
+        if runtime.plugin is not None or runtime.context is not None or runtime.sources:
+            self._shutdown_runtime_parts(runtime, plugin_id)
+        return True
 
     def _load_entrypoint_module(self, rec: PluginRecord, entry_path: Path):
         safe_id = re.sub(r"[^0-9a-zA-Z_]", "_", rec.plugin_id)
@@ -1022,14 +1113,14 @@ class PluginRegistry:
         try:
             entry_rel = entry_path.resolve(strict=False).relative_to(plugin_root)
         except ValueError:
-            return self._load_single_module(alias, entry_path)
+            return self._load_single_module(alias, entry_path), alias
         parts = list(entry_rel.parts)
         if not parts:
-            return self._load_single_module(alias, entry_path)
+            return self._load_single_module(alias, entry_path), alias
         is_package_entry = parts[-1] == "__init__.py"
         entry_parent = plugin_root.joinpath(*parts[:-1]) if len(parts) > 1 else plugin_root
         if not (entry_parent / "__init__.py").is_file():
-            return self._load_single_module(alias, entry_path)
+            return self._load_single_module(alias, entry_path), alias
         chain: list[Path] = [entry_parent]
         pkg_dir = entry_parent
         while pkg_dir != plugin_root and (pkg_dir.parent / "__init__.py").is_file():
@@ -1042,7 +1133,7 @@ class PluginRegistry:
         entry_name = alias + ("." + ".".join(subparts) if subparts else "")
         existing = sys.modules.get(entry_name)
         if existing is not None:
-            return existing
+            return existing, alias
         loaded: list[str] = []
         try:
             self._load_package_module(alias, root_dir, loaded)
@@ -1055,7 +1146,7 @@ class PluginRegistry:
                     self._load_package_module(child_name, pkg_path, loaded)
                     current_name = child_name
                     if is_last:
-                        return sys.modules[child_name]
+                        return sys.modules[child_name], alias
                     continue
                 module_file = pkg_path.with_suffix(".py")
                 if not module_file.is_file():
@@ -1063,19 +1154,29 @@ class PluginRegistry:
                 if not is_last:
                     raise RuntimeError(f"插件入口模块缺少包：{pkg_path.name}")
                 child_name = f"{current_name}.{part}"
-                return self._load_single_module(child_name, module_file, loaded)
-            return sys.modules[entry_name]
+                return self._load_single_module(child_name, module_file, loaded), alias
+            return sys.modules[entry_name], alias
         except Exception:
             for name in reversed(loaded):
                 sys.modules.pop(name, None)
             raise
 
     @staticmethod
-    def _load_package_module(name: str, package_dir: Path, loaded: list[str]):
+    def _clear_stale_bytecode(path: Path) -> None:
+        try:
+            cache_path = Path(importlib.util.cache_from_source(str(path)))
+            if cache_path.is_file():
+                cache_path.unlink(missing_ok=True)
+        except (OSError, NotImplementedError, ValueError):
+            pass
+
+    @classmethod
+    def _load_package_module(cls, name: str, package_dir: Path, loaded: list[str]):
         existing = sys.modules.get(name)
         if existing is not None:
             return existing
         init_file = package_dir / "__init__.py"
+        cls._clear_stale_bytecode(init_file)
         spec = importlib.util.spec_from_file_location(
             name,
             init_file,
@@ -1089,11 +1190,12 @@ class PluginRegistry:
         spec.loader.exec_module(module)
         return module
 
-    @staticmethod
-    def _load_single_module(name: str, path: Path, loaded: list[str] | None = None):
+    @classmethod
+    def _load_single_module(cls, name: str, path: Path, loaded: list[str] | None = None):
         existing = sys.modules.get(name)
         if existing is not None:
             return existing
+        cls._clear_stale_bytecode(path)
         if path.name == "__init__.py":
             spec = importlib.util.spec_from_file_location(
                 name,
@@ -1142,12 +1244,26 @@ class PluginRegistry:
             raise RuntimeError("插件实例必须提供 start(ctx)/stop()")
         return plugin
 
-    def _fail_start_locked(self, rec: PluginRecord, message: str) -> None:
-        runtime = rec.runtime
-        rec.runtime = _Runtime()
-        self._shutdown_runtime_parts(runtime, rec.plugin_id)
-        self._add_diagnostic(rec, "start_failed", message)
-        self._record_failure_locked(rec, message, runtime=False)
+    def _fail_start(self, plugin_id: str, runtime: _Runtime, message: str) -> None:
+        with self._lock:
+            rec = self._records.get(plugin_id)
+            if rec is not None:
+                if rec.runtime is runtime:
+                    rec.runtime = _Runtime()
+                self._add_diagnostic(rec, "start_failed", message)
+                self._record_failure_locked(rec, message, runtime=False)
+        self._shutdown_runtime_parts(runtime, plugin_id)
+
+    @staticmethod
+    def _evict_plugin_modules(prefix: str) -> None:
+        """停用/重载插件时清理该插件的 sys.modules 缓存，确保同版本覆盖重装执行新代码。"""
+        clean = str(prefix or "").strip()
+        if not clean:
+            return
+        dot = clean + "."
+        for name in [k for k in list(sys.modules) if k == clean or k.startswith(dot)]:
+            sys.modules.pop(name, None)
+        importlib.invalidate_caches()
 
     def _shutdown_runtime_parts(self, runtime: _Runtime, plugin_id: str) -> None:
         for source in list(runtime.sources):
@@ -1168,6 +1284,7 @@ class PluginRegistry:
             except Exception as exc:  # noqa: BLE001
                 log.exception("插件上下文关闭异常（%s）", plugin_id)
                 self._add_diagnostic_by_id(plugin_id, "context_close_error", f"插件上下文关闭异常：{exc}")
+        self._evict_plugin_modules(runtime.module_prefix)
 
     def _record_failure_locked(self, rec: PluginRecord, message: str, *, runtime: bool) -> bool:
         rec.consecutive_failures += 1

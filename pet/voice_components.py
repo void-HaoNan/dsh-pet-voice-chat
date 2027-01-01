@@ -99,7 +99,8 @@ class VoiceComponent:
 
     @property
     def required_disk_mb(self) -> int:
-        return int(self.disk_mb + self.archive.size)
+        archive_mb = int(self.archive.size) // (1024 * 1024)
+        return int(self.disk_mb + archive_mb)
 
     def __repr__(self) -> str:  # 给调试/日志用，避免 dataclass 巨量输出
         return f"VoiceComponent(id={self.id!r}, title={self.title!r})"
@@ -471,6 +472,9 @@ def _download_file(urls, target: Path, expected_size: int, *, progress=None,
     for url in urls:
         try:
             existing = part.stat().st_size if part.is_file() else 0
+            if expected_size > 0 and existing == expected_size:
+                os.replace(part, target)
+                return
             if expected_size > 0 and existing > expected_size:
                 part.unlink(missing_ok=True)
                 existing = 0
@@ -478,25 +482,33 @@ def _download_file(urls, target: Path, expected_size: int, *, progress=None,
             if existing > 0:
                 headers["Range"] = f"bytes={existing}-"
             response = _open_url(url, headers=headers)
-            status = int(getattr(response, "status", 0) or getattr(response, "code", 0) or 0)
-            mode = "ab"
-            if existing > 0 and status == 200:
-                mode = "wb"
-                existing = 0
-            with open(part, mode) as out:
-                downloaded = existing
-                while True:
-                    if _is_cancelled(cancel):
-                        raise ComponentCancelled()
-                    chunk = response.read(DOWNLOAD_CHUNK)
-                    if not chunk:
-                        break
-                    out.write(chunk)
-                    downloaded += len(chunk)
-                    if progress is not None and expected_size > 0:
-                        _emit(progress, downloaded=downloaded, total=expected_size,
-                              fraction=min(0.999, downloaded / expected_size),
-                              message=f"正在下载 {label}…")
+            try:
+                status = int(getattr(response, "status", 0) or getattr(response, "code", 0) or 0)
+                mode = "ab"
+                if existing > 0 and status == 200:
+                    mode = "wb"
+                    existing = 0
+                with open(part, mode) as out:
+                    downloaded = existing
+                    while True:
+                        if _is_cancelled(cancel):
+                            raise ComponentCancelled()
+                        chunk = response.read(DOWNLOAD_CHUNK)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        downloaded += len(chunk)
+                        if progress is not None and expected_size > 0:
+                            _emit(progress, downloaded=downloaded, total=expected_size,
+                                  fraction=min(0.999, downloaded / expected_size),
+                                  message=f"正在下载 {label}…")
+            finally:
+                close_fn = getattr(response, "close", None)
+                if callable(close_fn):
+                    try:
+                        close_fn()
+                    except Exception:  # noqa: BLE001
+                        pass
             size = part.stat().st_size if part.is_file() else 0
             if expected_size > 0 and size != expected_size:
                 raise ComponentError(
@@ -513,6 +525,13 @@ def _download_file(urls, target: Path, expected_size: int, *, progress=None,
                 part.unlink(missing_ok=True)
             except OSError:
                 pass
+        except urllib.error.HTTPError as exc:
+            last_error = f"HTTPError: {exc}"
+            if int(getattr(exc, "code", 0) or 0) == 416:
+                try:
+                    part.unlink(missing_ok=True)
+                except OSError:
+                    pass
         except (urllib.error.URLError, OSError, ValueError) as exc:
             last_error = f"{type(exc).__name__}: {exc}"
             # 保留 .part 供下次续传；镜像失败换下一个
@@ -577,21 +596,37 @@ def _extract_archive(archive_path: Path, staging: Path, *, progress=None, cancel
     kwargs = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    proc = subprocess.Popen(
-        [tar, "-xf", str(archive_path), "-C", str(staging)],
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kwargs,
-    )
-    while proc.poll() is None:
-        if _is_cancelled(cancel):
-            try:
-                proc.terminate()
-            except Exception:  # noqa: BLE001
-                pass
-            raise ComponentCancelled("已取消解压")
-        time.sleep(0.1)
+    err_log = staging / ".tar-stderr.log"
+    with open(err_log, "wb") as err_file:
+        proc = subprocess.Popen(
+            [tar, "-xf", str(archive_path), "-C", str(staging)],
+            stdout=subprocess.DEVNULL, stderr=err_file, **kwargs,
+        )
+        while proc.poll() is None:
+            if _is_cancelled(cancel):
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                except Exception:  # noqa: BLE001
+                    try:
+                        proc.kill()
+                        proc.wait(timeout=2)
+                    except Exception:  # noqa: BLE001
+                        pass
+                raise ComponentCancelled("已取消解压")
+            time.sleep(0.1)
+    err_text = ""
+    try:
+        err_text = err_log.read_bytes().decode("utf-8", "replace")
+    except OSError:
+        err_text = ""
+    finally:
+        try:
+            err_log.unlink(missing_ok=True)
+        except OSError:
+            pass
     if proc.returncode != 0:
-        err = (proc.stderr.read() if proc.stderr else b"").decode("utf-8", "replace")
-        raise ComponentError("extract_failed", f"解压 GPT-SoVITS 失败：{err.strip()[:200]}")
+        raise ComponentError("extract_failed", f"解压 GPT-SoVITS 失败：{err_text.strip()[:200]}")
     roots = [p for p in staging.iterdir() if p.is_dir()]
     candidates = roots + [staging]
     for candidate in candidates:

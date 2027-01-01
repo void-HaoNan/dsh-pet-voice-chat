@@ -898,6 +898,9 @@ class ModernSettingsDialog(QDialog):
         find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self)
         find_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
         find_shortcut.activated.connect(self._focus_search_box)
+        save_shortcut = QShortcut(QKeySequence.StandardKey.Save, self)
+        save_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        save_shortcut.activated.connect(self._save)
 
         self.self_talk_check.toggled.connect(self._update_self_talk_controls)
         self.menu_translucent_check.toggled.connect(self._update_translucency_controls)
@@ -1687,15 +1690,17 @@ class ModernSettingsDialog(QDialog):
         self.pages.addWidget(page)
 
     def _collect_search_rows(self) -> list:
-        """收集仍挂载在各域页上的搜索候选（设置行 + 更新页作者行 + 插件卡片）。"""
+        """收集仍挂载在各域页上的搜索候选（设置行 + 更新页作者行 + 插件/功能卡片）。"""
         from .plugin_card import PluginCard
         from .settings_about import AuthorRow
+        from .settings_features import FeatureCard
 
         live_pages = [self.pages.widget(i) for i in range(self.pages.count())]
         candidates = (
             self.findChildren(SettingRow)
             + self.findChildren(AuthorRow)
             + self.findChildren(PluginCard)
+            + self.findChildren(FeatureCard)
         )
         return [
             row for row in candidates
@@ -2274,11 +2279,11 @@ class ModernSettingsDialog(QDialog):
         super().keyPressEvent(event)
 
     def _dismiss_popover_or_text_focus(self) -> bool:
-        """Esc 第一拍只关说明浮层 / 补全弹层 / 结束文字编辑，不直接关掉整个设置窗。"""
-        for popover in self.findChildren(HintPopover):
+        """Esc 第一拍只关说明浮层 / 图片抽屉 / 补全弹层 / 结束输入编辑，不直接关掉设置窗。"""
+        for overlay in self.findChildren(HintPopover) + self.findChildren(ImagePreviewDrawer):
             try:
-                if shiboken6.isValid(popover) and popover.isVisible():
-                    popover.hide()
+                if shiboken6.isValid(overlay) and overlay.isVisible():
+                    overlay.hide()
                     return True
             except Exception:  # noqa: BLE001
                 continue
@@ -2292,7 +2297,7 @@ class ModernSettingsDialog(QDialog):
             focus.clearFocus()
             self.sidebar.setFocus(Qt.FocusReason.OtherFocusReason)
             return True
-        if isinstance(focus, QPlainTextEdit):
+        if isinstance(focus, (QPlainTextEdit, QSpinBox, QDoubleSpinBox)):
             focus.clearFocus()
             self.sidebar.setFocus(Qt.FocusReason.OtherFocusReason)
             return True
@@ -2367,6 +2372,7 @@ class ModernSettingsDialog(QDialog):
         sync_values = getattr(self, "_sync_config_values", None)
         if sync_values is None:
             sync_values = self._sync_config_values = copy.deepcopy(open_values)
+        next_sync_values = copy.deepcopy(sync_values)
         restore_set = None
         had_instance_set = False
         if "set" in getattr(self.config, "__dict__", {}):
@@ -2379,7 +2385,7 @@ class ModernSettingsDialog(QDialog):
             ):
                 return
             self._original_config_set(key, value)
-            sync_values[key] = copy.deepcopy(value)
+            next_sync_values[key] = copy.deepcopy(value)
 
         self._original_config_set = self.config.set
         try:
@@ -2387,7 +2393,10 @@ class ModernSettingsDialog(QDialog):
         except Exception:  # noqa: BLE001 - 不可写属性的替身配置：退回整表写回
             pass
         try:
-            return self._write_config_body(menu_layout_value)
+            ok = self._write_config_body(menu_layout_value)
+            if ok:
+                self._sync_config_values = next_sync_values
+            return ok
         finally:
             if getattr(self, "_original_config_set", None) is not None:
                 if had_instance_set:
@@ -2524,7 +2533,7 @@ class ModernSettingsDialog(QDialog):
         # 共享，页面构造了（voice_chat 或 voice 激活）就写；识别服务键归语音对话模块，
         # 仅其激活时写回（只开报时的用户不再被写识别键）。
         if self.voice_chat_page is not None:
-            self.voice_chat_page.apply_tts_to_config()
+            self.voice_chat_page.apply_tts_to_config(defer_commit=True)
             if _fa.is_active("voice_chat"):
                 self.voice_chat_page.apply_asr_to_config()
         # 「语音对话」域写回：激活态只写行为键（开关/音量/设备/弹幕/断句）；
@@ -2574,7 +2583,7 @@ class ModernSettingsDialog(QDialog):
         if _fa.is_active("quick_launch") and shiboken6.isValid(self.quick_launch_editor):
             self.config.set("quick_launch_apps", self.quick_launch_editor.apps())
         if self.ai_page is not None:
-            self.ai_page.save()
+            self.ai_page.save(defer_commit=True)
         settings_file_interpret.save_file_interpret_settings(self)
         settings_quiet.save_quiet_settings(self)
         # 模块未激活时对应标签页未构造（控件不存在），其 save 必须同步跳过：
@@ -2635,7 +2644,12 @@ class ModernSettingsDialog(QDialog):
         if self._features_page is not None:
             self._features_page.write_to_config(self.config)
         ok = self.config.save()
-        if not ok:
+        if ok:
+            if self.ai_page is not None:
+                self.ai_page.commit_after_save()
+            if self.voice_chat_page is not None:
+                self.voice_chat_page.commit_after_save()
+        else:
             self._write_failure = settings_close_flow.failure_of(self)
         # 写回之后再对齐一次标记：落盘后的配置值才是「已改过没」的现行答案
         settings_default_marks.refresh(self)
@@ -2680,10 +2694,22 @@ class ModernSettingsDialog(QDialog):
         return outcome != settings_close_flow.CLOSE_KEEP_EDITING
 
     def _cleanup_owned_widgets(self) -> None:
-        """关闭/退出时收尾后台安装任务：幂等，失败只记日志。"""
+        """关闭/退出时收尾后台安装任务与插件页定时器：幂等，失败只记日志。"""
         if getattr(self, "_cleanup_done", False):
             return
         self._cleanup_done = True
+        if getattr(self, "_plugins_page", None) is not None:
+            try:
+                self._plugins_page.shutdown()
+            except Exception:  # noqa: BLE001 - 关闭路径绝不能因收尾抛错
+                logging.exception("关闭设置窗时停用插件页失败")
+        self.plugin_host = None
+        update_page = getattr(self, "update_page", None)
+        if update_page is not None:
+            try:
+                update_page.plugin_host = None
+            except Exception:  # noqa: BLE001
+                pass
         try:
             from .voice_component_ui import VoiceComponentStatus
         except Exception:  # noqa: BLE001
@@ -2711,15 +2737,6 @@ class ModernSettingsDialog(QDialog):
         if not self._save_before_close():
             event.ignore()
             return
-        if self._plugins_page is not None:
-            self._plugins_page.shutdown()
-        self.plugin_host = None
-        update_page = getattr(self, "update_page", None)
-        if update_page is not None:
-            try:
-                update_page.plugin_host = None
-            except Exception:
-                pass
         settings_draft.stop_monitor(self)
         self._cleanup_owned_widgets()
         super().closeEvent(event)

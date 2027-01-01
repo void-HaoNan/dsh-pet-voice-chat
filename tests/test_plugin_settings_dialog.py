@@ -706,3 +706,33 @@ def test_dialog_runtime_summary_polling_and_disabled_hint():
         assert not any("此插件没有可配置的设置项" in text for text in texts)
     finally:
         _dispose(dlg_disabled)
+
+
+def test_dialog_stopped_enabled_plugin_shows_reopen_hint_and_flushes_text_on_close():
+    app = _qapp()
+    host_stopped = _FakeHost(
+        status=_status(enabled=True, state="stopped"),
+        runtime=None, domains=[])
+    dlg_stopped = PluginSettingsDialog(None, None, host_stopped, "dsh-pet-live")
+    try:
+        texts = [lbl.text() for lbl in dlg_stopped.findChildren(QLabel)]
+        assert any("重新打开" in text for text in texts)
+        assert not any("此插件没有可配置的设置项" in text for text in texts)
+    finally:
+        _dispose(dlg_stopped)
+
+    domain = _Domain()
+    host = _FakeHost(runtime={"license": _license("licensed")}, domains=[domain])
+    dlg = PluginSettingsDialog(None, None, host, "dsh-pet-live")
+    try:
+        dlg.show()
+        app.processEvents()
+        row = dlg.findChild(SettingRow, "settingRow_plugin/dsh-pet-live/0/room")
+        assert row is not None
+        row.control.setFocus()
+        row.control.setText("998877")
+        dlg.reject()
+        app.processEvents()
+        assert domain.data.get("room") == "998877"
+    finally:
+        _dispose(dlg)

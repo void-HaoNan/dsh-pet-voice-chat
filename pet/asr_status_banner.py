@@ -196,11 +196,12 @@ def create_manager(kwargs: dict):
 class LocalAsrStatusBanner(QWidget):
     """本地识别服务只读状态条 + 三个操作按钮（重新检测 / 打开安装指引 / 下载模型）。"""
 
-    def __init__(self, config, *, parent=None, manager_factory=None):
+    def __init__(self, config, *, parent=None, manager_factory=None, value_reader=None):
         super().__init__(parent)
         self.setObjectName("localAsrServiceStatus")
         self._config = config
         self._manager_factory = manager_factory
+        self._value_reader = value_reader
         self._last_status: dict | None = None
         self._generation = 0
         self._probe_thread: threading.Thread | None = None
@@ -251,6 +252,14 @@ class LocalAsrStatusBanner(QWidget):
 
     # ------------------------------------------------------------ 只读配置（现读）
     def _config_value(self, key: str, default: str = "") -> str:
+        reader = self._value_reader
+        if callable(reader):
+            try:
+                live = reader(key)
+                if live is not None:
+                    return str(live).strip()
+            except Exception:  # noqa: BLE001
+                pass
         config = self._config
         if config is None:
             return str(default or "")

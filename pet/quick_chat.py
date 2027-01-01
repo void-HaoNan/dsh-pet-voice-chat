@@ -121,6 +121,11 @@ class QuickChatBubble(QFrame):
         self.output = QLabel("")
         self.output.setObjectName("quick-chat-output")
         self.output.setWordWrap(True)
+        self.output.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextBrowserInteraction
+            | Qt.TextInteractionFlag.TextSelectableByKeyboard
+        )
+        self.output.setOpenExternalLinks(True)
         self.output.setMinimumHeight(60)
         self.output.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.output_scroll = QScrollArea()
@@ -171,7 +176,8 @@ class QuickChatBubble(QFrame):
         self.setStyleSheet(f"""
             QLabel#quick-chat-title, QLabel#quick-chat-hint, QLabel#quick-chat-output,
             QLabel#quick-chat-page {{ background: transparent; color: {fg}; border: none; }}
-            QScrollArea#quick-chat-output-scroll {{ background: transparent; border: none; }}
+            QScrollArea#quick-chat-output-scroll,
+            QScrollArea#quick-chat-output-scroll > QWidget > QWidget {{ background: transparent; border: none; }}
             QPushButton {{
                 background: {border}; color: {fg}; border: none; border-radius: 8px;
                 padding: 3px 8px;
@@ -356,6 +362,10 @@ class QuickChatBubble(QFrame):
                 y = available.top() + 4
             self.move(host.mapFromGlobal(QPoint(x, y)))
         else:
+            if h <= available.height():
+                y = max(available.top() + 4, min(y, available.bottom() - h - 4))
+            else:
+                y = available.top() + 4
             self.move(x, y)
         self.update()
 
@@ -642,13 +652,16 @@ class QuickChatBubble(QFrame):
             self._show_page(0)
             self._set_page_controls_visible(True)
             self.page_widget.setVisible(True)
-            return
-        self._pages = []
-        # 截断预览：文案末尾已提示「全文见聊天窗」，这里只露出直达按钮；
-        # 分页箭头/页码对一段预览没有意义，隐藏。
-        self._set_page_controls_visible(not self._reply_truncated)
-        self.page_widget.setVisible(self._reply_truncated)
-        self._set_output_markdown(text)
+        else:
+            self._pages = []
+            # 截断预览：文案末尾已提示「全文见聊天窗」，这里只露出直达按钮；
+            # 分页箭头/页码对一段预览没有意义，隐藏。
+            self._set_page_controls_visible(not self._reply_truncated)
+            self.page_widget.setVisible(self._reply_truncated)
+            self._set_output_markdown(text)
+        if self.isVisible():
+            self.adjustSize()
+            self.position_near_pet()
 
     def _show_page(self, index: int) -> None:
         if not self._pages:
@@ -709,6 +722,8 @@ class QuickChatBubble(QFrame):
 
     def _close_if_still_inactive(self) -> None:
         self._deactivate_check_pending = False
+        if self._is_generating():
+            return
         if self.isVisible() and QApplication.activeWindow() is not self:
             self.close()
 

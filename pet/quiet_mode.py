@@ -217,6 +217,7 @@ class QuietState:
         self._until = None
         if was:
             self._entered = True
+            self._notify()
         return was
 
     # ---------------------------------------------------------------- 暂存队列

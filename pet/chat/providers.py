@@ -573,41 +573,57 @@ def fetch_model_list(config, *, capability: str = 'chat', timeout: float = MODEL
 
     headers = build_browser_headers({'Accept': 'application/json'})
     headers['Authorization'] = f'Bearer {api_key}'
-    req = urllib.request.Request(endpoint, headers=headers, method='GET')
     context = _make_ssl_context(bool(getattr(config, 'verify_ssl', True)))
-    try:
-        with _urlopen(req, timeout=timeout_value, context=context) as resp:
-            status = int(getattr(resp, 'status', 200) or 200)
-            body = _read_models_body(resp)
-    except urllib.error.HTTPError as exc:
+    chat_path = str(getattr(config, 'chat_path', '') or '').strip()
+    alt_endpoint = ''
+    if chat_path:
+        chat_ep = normalize_chat_endpoint(base_url, chat_path)
+        if chat_ep.lower().endswith('/chat/completions'):
+            candidate = chat_ep[:-len('/chat/completions')] + '/models'
+            if candidate != endpoint:
+                alt_endpoint = candidate
+    endpoints = [endpoint, alt_endpoint] if alt_endpoint else [endpoint]
+    status = 200
+    body = b''
+    for idx, current_endpoint in enumerate(endpoints):
+        req = urllib.request.Request(current_endpoint, headers=headers, method='GET')
         try:
-            exc.close()
-        except Exception:
-            pass
-        reason = str(getattr(exc, 'reason', '') or '')
-        if int(getattr(exc, 'code', 0) or 0) in (301, 302, 303, 307, 308) or '拒绝重定向' in reason:
-            msg = 'API 地址要求重定向到其他主机或降级协议，已拒绝发送 API Key；请直接填写最终 API 地址'
-        else:
-            msg = _models_http_error(int(getattr(exc, 'code', 0) or 0))
-        return ModelListResult(False, [], _redact_secret(msg, api_key), capability)
-    except _ModelsResponseError as exc:
-        return ModelListResult(False, [], _redact_secret(str(exc), api_key), capability)
-    except (TimeoutError, urllib.error.URLError) as exc:
-        if _is_timeout_reason(exc):
-            return ModelListResult(False, [], _models_timeout_error(timeout_value), capability)
-        reason = getattr(exc, 'reason', exc)
-        hint = _CERT_HINT if _is_cert_verify_error(reason) else ''
-        msg = f'无法连接 API 地址，请检查网络与地址是否正确{hint}'
-        return ModelListResult(False, [], _redact_secret(msg, api_key), capability)
-    except ValueError as exc:
-        return ModelListResult(
-            False, [], f'API 地址无效：{_redact_secret(exc, api_key)}', capability)
-    except (http.client.HTTPException, OSError) as exc:
-        return ModelListResult(
-            False, [], f'网络请求失败：{_redact_secret(exc, api_key)}', capability)
-    except Exception as exc:
-        return ModelListResult(
-            False, [], f'获取模型列表失败：{_redact_secret(exc, api_key)}', capability)
+            with _urlopen(req, timeout=timeout_value, context=context) as resp:
+                status = int(getattr(resp, 'status', 200) or 200)
+                body = _read_models_body(resp)
+            break
+        except urllib.error.HTTPError as exc:
+            code = int(getattr(exc, 'code', 0) or 0)
+            reason = str(getattr(exc, 'reason', '') or '')
+            try:
+                exc.close()
+            except Exception:
+                pass
+            if code == 404 and idx + 1 < len(endpoints):
+                continue
+            if code in (301, 302, 303, 307, 308) or '拒绝重定向' in reason:
+                msg = 'API 地址要求重定向到其他主机或降级协议，已拒绝发送 API Key；请直接填写最终 API 地址'
+            else:
+                msg = _models_http_error(code)
+            return ModelListResult(False, [], _redact_secret(msg, api_key), capability)
+        except _ModelsResponseError as exc:
+            return ModelListResult(False, [], _redact_secret(str(exc), api_key), capability)
+        except (TimeoutError, urllib.error.URLError) as exc:
+            if _is_timeout_reason(exc):
+                return ModelListResult(False, [], _models_timeout_error(timeout_value), capability)
+            reason = getattr(exc, 'reason', exc)
+            hint = _CERT_HINT if _is_cert_verify_error(reason) else ''
+            msg = f'无法连接 API 地址，请检查网络与地址是否正确{hint}'
+            return ModelListResult(False, [], _redact_secret(msg, api_key), capability)
+        except ValueError as exc:
+            return ModelListResult(
+                False, [], f'API 地址无效：{_redact_secret(exc, api_key)}', capability)
+        except (http.client.HTTPException, OSError) as exc:
+            return ModelListResult(
+                False, [], f'网络请求失败：{_redact_secret(exc, api_key)}', capability)
+        except Exception as exc:
+            return ModelListResult(
+                False, [], f'获取模型列表失败：{_redact_secret(exc, api_key)}', capability)
     if status >= 400:
         return ModelListResult(False, [], _models_http_error(status), capability)
     try:

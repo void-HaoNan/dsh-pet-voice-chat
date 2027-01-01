@@ -99,10 +99,29 @@ QLabel[badge="true"][tone="warn"] { background: #3a2c12; color: #e0a030; }
 QLabel[badge="true"][tone="error"] { background: #3d1d1d; color: #ff6b6b; }
 QLabel[badge="true"][tone="muted"] { background: #33343a; color: #a9a9b2; }
 QFrame#pluginLicenseCard { background: #2a2a30; border: 1px solid #3a3a42; border-radius: 12px; }
+QFrame#pluginRuntimeSummary { background: #26272d; border: 1px solid #3a3a42; border-radius: 10px; }
 QLabel#pluginSettingsTitle { color: #f0f0f5; font-size: 17px; font-weight: 600; }
 QLabel#pluginLicenseDetail { color: #b8b8c0; font-size: 12px; }
-QLabel#pluginSettingsMessage { color: #9a9aa3; font-size: 12px; }
+QLabel#pluginSettingsMessage, QLabel#pluginUpdateIndexStatus { color: #b8b8c0; font-size: 12px; padding: 4px 8px; border-radius: 6px; }
+QLabel#pluginSettingsMessage[tone="ok"], QLabel#pluginUpdateIndexStatus[tone="ok"] { background: #17331f; color: #4cc36a; }
+QLabel#pluginSettingsMessage[tone="error"], QLabel#pluginUpdateIndexStatus[tone="error"] { background: #3d1d1d; color: #ff6b6b; }
+QLabel#pluginActionStatus { background: #2b2d35; color: #d0d0d8; border: 1px solid #3a3b42; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+QLabel#pluginActionStatus[tone="ok"] { background: #17331f; border-color: #275335; color: #4cc36a; }
+QLabel#pluginActionStatus[tone="warn"] { background: #3a2c12; border-color: #5c4418; color: #e0a030; }
+QLabel#pluginActionStatus[tone="error"] { background: #3d1d1d; border-color: #662d2d; color: #ff6b6b; }
+QLabel#pluginSourceStatusSummary, QLabel[pluginSourceStatus="true"] { font-size: 12px; font-weight: 500; color: #a9a9b2; }
+QLabel#pluginSourceStatusSummary[tone="ok"], QLabel[pluginSourceStatus="true"][tone="ok"] { color: #4cc36a; }
+QLabel#pluginSourceStatusSummary[tone="warn"], QLabel[pluginSourceStatus="true"][tone="warn"] { color: #e0a030; }
+QLabel#pluginSourceStatusSummary[tone="error"], QLabel[pluginSourceStatus="true"][tone="error"] { color: #ff6b6b; }
+QLabel[pluginActionRowStatus="true"] { font-size: 12px; color: #9a9aa3; }
+QLabel[pluginActionRowStatus="true"][tone="ok"] { color: #4cc36a; }
+QLabel[pluginActionRowStatus="true"][tone="busy"] { color: #409cff; }
+QLabel[pluginActionRowStatus="true"][tone="error"] { color: #ff6b6b; }
+QLabel#pluginLiveMetricsSummary { color: #9a9aa3; font-size: 12px; }
+QLabel#pluginLatestDiagnostic, QLabel[pluginDiagnostic="true"] { color: #e0a030; font-size: 12px; }
 QLabel#pluginActivationError { color: #ff6b6b; font-size: 12px; }
+QPushButton#pluginUninstallButton { background: transparent; border: 1px solid #ff6b6b; color: #ff6b6b; }
+QPushButton#pluginUninstallButton:hover { background: #3d1d1d; }
 QScrollArea#pluginSettingsScroll, QScrollArea#pluginSettingsScroll > QWidget > QWidget { background: transparent; }
 QFrame#cardSeparator { background: #33333a; }
 QLabel#settingLabel { color: #e0e0e6; }
@@ -139,7 +158,7 @@ QLabel#voiceComponentState[state="ok"] { background: #17331f; color: #4cc36a; }
 QLabel#voiceComponentState[state="missing"] { background: #3a2c12; color: #e0a030; }
 QLabel#voiceComponentState[state="busy"] { background: #17324d; color: #409cff; }
 QLabel#voiceComponentDetail { color: #9a9aa3; font-size: 12px; }
-SettingRow[searchMatch="true"], AuthorRow[searchMatch="true"] { background: #2c3a4e; }
+SettingRow[searchMatch="true"], AuthorRow[searchMatch="true"], FeatureCard[searchMatch="true"] { background: #2c3a4e; }
 SettingRow[needsAttention="true"] { border: 1px solid #f0a020; border-radius: 8px; }
 QListWidget#quickLaunchList { background: #26262c; border: 1px solid #3c3c44; }
 QListWidget#quickLaunchList::item:selected { background: #3a3a46; color: #ffffff; }
@@ -184,6 +203,8 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QPlainTextEdit {
 }
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QPlainTextEdit:hover { border-color: #56565f; }
 QSpinBox::up-button, QDoubleSpinBox::up-button { border-left: 1px solid #45454f; border-bottom: 1px solid #45454f; }
+QSpinBox::down-button, QDoubleSpinBox::down-button { border-left: 1px solid #45454f; }
+QPushButton:disabled, QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled { color: #6e6e76; border-color: #36363e; }
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal { background: #55555e; }
 QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover { background: #6a6a74; }
 """
@@ -422,10 +443,29 @@ QLabel[badge="true"][tone="warn"] { background: #fff4e0; color: #c77700; }
 QLabel[badge="true"][tone="error"] { background: #fdecec; color: #d64545; }
 QLabel[badge="true"][tone="muted"] { background: #f0f1f3; color: #6e6e76; }
 QFrame#pluginLicenseCard { background: #ffffff; border: 1px solid #e2e4e8; border-radius: 12px; }
+QFrame#pluginRuntimeSummary { background: #f7f8fa; border: 1px solid #e2e4e8; border-radius: 10px; }
 QLabel#pluginSettingsTitle { color: #171717; font-size: 17px; font-weight: 600; }
 QLabel#pluginLicenseDetail { color: #5f5f66; font-size: 12px; }
-QLabel#pluginSettingsMessage { color: #777777; font-size: 12px; }
+QLabel#pluginSettingsMessage, QLabel#pluginUpdateIndexStatus { color: #5f5f66; font-size: 12px; padding: 4px 8px; border-radius: 6px; }
+QLabel#pluginSettingsMessage[tone="ok"], QLabel#pluginUpdateIndexStatus[tone="ok"] { background: #e7f6ea; color: #2f9e44; }
+QLabel#pluginSettingsMessage[tone="error"], QLabel#pluginUpdateIndexStatus[tone="error"] { background: #fdecec; color: #d64545; }
+QLabel#pluginActionStatus { background: #f2f4f7; color: #363940; border: 1px solid #e2e4e8; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
+QLabel#pluginActionStatus[tone="ok"] { background: #e7f6ea; border-color: #c2e5c9; color: #2f9e44; }
+QLabel#pluginActionStatus[tone="warn"] { background: #fff4e0; border-color: #f3d7a3; color: #c77700; }
+QLabel#pluginActionStatus[tone="error"] { background: #fdecec; border-color: #f5c6c6; color: #d64545; }
+QLabel#pluginSourceStatusSummary, QLabel[pluginSourceStatus="true"] { font-size: 12px; font-weight: 500; color: #6e6e76; }
+QLabel#pluginSourceStatusSummary[tone="ok"], QLabel[pluginSourceStatus="true"][tone="ok"] { color: #2f9e44; }
+QLabel#pluginSourceStatusSummary[tone="warn"], QLabel[pluginSourceStatus="true"][tone="warn"] { color: #c77700; }
+QLabel#pluginSourceStatusSummary[tone="error"], QLabel[pluginSourceStatus="true"][tone="error"] { color: #d64545; }
+QLabel[pluginActionRowStatus="true"] { font-size: 12px; color: #6e6e76; }
+QLabel[pluginActionRowStatus="true"][tone="ok"] { color: #2f9e44; }
+QLabel[pluginActionRowStatus="true"][tone="busy"] { color: #0a84ff; }
+QLabel[pluginActionRowStatus="true"][tone="error"] { color: #d64545; }
+QLabel#pluginLiveMetricsSummary { color: #6e6e76; font-size: 12px; }
+QLabel#pluginLatestDiagnostic, QLabel[pluginDiagnostic="true"] { color: #c77700; font-size: 12px; }
 QLabel#pluginActivationError { color: #d64545; font-size: 12px; }
+QPushButton#pluginUninstallButton { background: transparent; border: 1px solid #d64545; color: #d64545; }
+QPushButton#pluginUninstallButton:hover { background: #fdecec; }
 QScrollArea#pluginSettingsScroll, QScrollArea#pluginSettingsScroll > QWidget > QWidget { background: transparent; }
 QFrame#cardSeparator {
     background: #eceef1;
@@ -457,7 +497,7 @@ QLabel#voiceComponentState[state="ok"] { background: #e7f6ea; color: #2f9e44; }
 QLabel#voiceComponentState[state="missing"] { background: #fff4e0; color: #c77700; }
 QLabel#voiceComponentState[state="busy"] { background: #e8f2ff; color: #0a84ff; }
 QLabel#voiceComponentDetail { color: #6e6e76; font-size: 12px; }
-SettingRow[searchMatch="true"], AuthorRow[searchMatch="true"] {
+SettingRow[searchMatch="true"], AuthorRow[searchMatch="true"], FeatureCard[searchMatch="true"] {
     background: #eaf3ff;
     border-radius: 8px;
 }
@@ -561,6 +601,8 @@ QPushButton {
     font-weight: 500;
 }
 QPushButton:hover { background: #f0f0f0; }
+QPushButton:disabled { color: #a6a8ac; border-color: #e2e4e8; background: #f7f7f8; }
+QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled { color: #9a9aa3; background: #f5f6f8; }
 QPushButton:focus {
     border: 2px solid #0a84ff;
     padding: 0 11px;

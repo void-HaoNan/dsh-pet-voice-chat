@@ -303,9 +303,11 @@ class TodoPanelDialog(QDialog):
         items = self._items()
         if not items:
             self._rows_host.setVisible(False)
+            self._scroll.setVisible(False)
             self._empty_label.setVisible(True)
         else:
             self._empty_label.setVisible(False)
+            self._scroll.setVisible(True)
             self._rows_host.setVisible(True)
             for index, item in enumerate(items):
                 if index:
@@ -478,6 +480,12 @@ class TodoPanelDialog(QDialog):
 
     def _sync_date_visibility(self) -> None:
         self._date_edit.setVisible(self._kind_combo.currentData() == "once")
+
+    def reject(self) -> None:  # noqa: N802 - Qt API
+        if self._editor_card.isVisible():
+            self.close_editor()
+            return
+        super().reject()
 
     def _sync_save_enabled(self) -> None:
         self._save_btn.setEnabled(bool(self._title_edit.text().strip()))

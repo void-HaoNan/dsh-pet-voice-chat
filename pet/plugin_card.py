@@ -216,6 +216,26 @@ def _normalize_field(raw: Any) -> dict[str, Any] | None:
         "default": raw.get("default"),
         "button_text": str(raw.get("button_text") or "").strip() or (str(raw.get("label") or "").strip() or key),
     }
+    placeholder = str(raw.get("placeholder") or "").strip()
+    if placeholder:
+        field["placeholder"] = placeholder
+    raw_visible = raw.get("visible_when")
+    if isinstance(raw_visible, Mapping) and raw_visible:
+        cond: dict[str, tuple[Any, ...]] = {}
+        for dep_key, expected in raw_visible.items():
+            dk = str(dep_key or "").strip()
+            if not dk:
+                continue
+            if isinstance(expected, (tuple, list, set, frozenset)):
+                cond[dk] = tuple(expected)
+            else:
+                cond[dk] = (expected,)
+        if cond:
+            field["visible_when"] = cond
+    if field_type == "text":
+        path_kind = str(raw.get("path_kind") or "").strip().lower()
+        if path_kind in ("file", "dir"):
+            field["path_kind"] = path_kind
     if field_type == "choice":
         choices = _as_choices(raw.get("choices"))
         if not choices:
@@ -434,7 +454,7 @@ class PluginCard(QFrame):
     def __init__(self, status: dict, *, runtime=None, manifest_license=None,
                  update_item=None, on_toggle_enabled=None, on_toggle_feature=None,
                  on_open_settings=None, on_start_trial=None, on_activate=None,
-                 on_update=None, parent=None):
+                 on_update=None, on_restart=None, parent=None):
         super().__init__(parent)
         self.status = dict(status or {})
         self.plugin_id = str(self.status.get("id") or "").strip()
@@ -446,6 +466,7 @@ class PluginCard(QFrame):
         self._on_start_trial = on_start_trial
         self._on_activate = on_activate
         self._on_update = on_update
+        self._on_restart = on_restart
         self._update_item = dict(update_item) if isinstance(update_item, Mapping) else None
         self._license = license_view(self.manifest_license, self.runtime)
         self._license_t0 = time.monotonic()
@@ -453,6 +474,7 @@ class PluginCard(QFrame):
         self.enabled_toggle = None
         self.feature_toggles: dict[str, ToggleSwitch] = {}
         self.settings_button = None
+        self.restart_button = None
         self.trial_button = None
         self.activate_button = None
         self.update_button = None
@@ -555,6 +577,7 @@ class PluginCard(QFrame):
             main.addWidget(self.description_label)
         self.source_status_label = QLabel("", self)
         self.source_status_label.setObjectName(f"pluginSourceStatus_{self.plugin_id}")
+        self.source_status_label.setProperty("pluginSourceStatus", True)
         self.source_status_label.setWordWrap(True)
         self.source_status_label.setProperty("hintStyle", True)
         self.source_status_label.hide()
@@ -600,6 +623,8 @@ class PluginCard(QFrame):
             if diagnostics_text:
                 self.diagnostics_label = QLabel(diagnostics_text, self)
                 self.diagnostics_label.setObjectName(f"pluginDiagnostics_{self.plugin_id}")
+                self.diagnostics_label.setProperty("pluginDiagnostic", True)
+                self.diagnostics_label.setToolTip(diagnostics_text)
                 self.diagnostics_label.setWordWrap(True)
                 main.addWidget(self.diagnostics_label)
 
@@ -630,6 +655,12 @@ class PluginCard(QFrame):
             self.update_button.clicked.connect(
                 lambda _=False: self._on_update(self.plugin_id, dict(self._update_item)))
             actions_host.add(self.update_button)
+        if state == "fault" and bool(self.status.get("enabled")) and callable(self._on_restart):
+            self.restart_button = QPushButton("重启恢复", actions_host)
+            self.restart_button.setObjectName(f"pluginRestartButton_{self.plugin_id}")
+            self.restart_button.setAutoDefault(False)
+            self.restart_button.clicked.connect(lambda _=False: self._on_restart(self.plugin_id))
+            actions_host.add(self.restart_button)
         self.settings_button = QPushButton("设置", actions_host)
         self.settings_button.setObjectName(f"pluginSettingsButton_{self.plugin_id}")
         self.settings_button.setAutoDefault(False)
@@ -656,9 +687,14 @@ class PluginCard(QFrame):
             row.setSpacing(8)
             label = QLabel(str(feature.get("name") or feature_id), widget)
             label.setObjectName("settingLabel")
+            feat_desc = str(feature.get("desc") or "").strip()
+            if feat_desc:
+                label.setToolTip(feat_desc)
             toggle = ToggleSwitch(widget)
             toggle.setObjectName(f"pluginFeature_{self.plugin_id}_{feature_id}")
             toggle.setAccessibleName(str(feature.get("name") or feature_id))
+            if feat_desc:
+                toggle.setToolTip(feat_desc)
             toggle.setChecked(bool(feature.get("enabled")))
             toggle.toggled.connect(
                 lambda checked, fid=feature_id: self._emit_feature(fid, bool(checked)))

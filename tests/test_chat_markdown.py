@@ -128,5 +128,8 @@ def test_legacy_bubble_renders_markdown_for_assistant():
     assert 'font-weight:700' in assistant.body.text() and "加粗" in assistant.body.text()  # Qt 写 span 而非 <strong>
     user = MessageBubble("user", "原样**不渲染**")
     assert "<strong>" not in user.body.text()
+    assistant.set_content("请求失败：<x> **原样**", markdown=False)
+    assert assistant.body.text() == "请求失败：<x> **原样**"
+
     assistant.deleteLater()
     user.deleteLater()

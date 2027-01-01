@@ -62,11 +62,14 @@ def _preview_override():
 
 
 def clean_birthday(value) -> str:
-    """把生日文本清洗成 ``MM-DD``；非法或不存在（02-30）返回空串。"""
+    """把生日文本清洗成 ``MM-DD``（兼容带年份 ``YYYY-MM-DD``）；非法或不存在（02-30）返回空串。"""
     text = str(value or "").strip()
     if not text:
         return ""
-    match = re.fullmatch(r"(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?", text)
+    match = re.fullmatch(
+        r"(?:\d{4}\s*[-/.年]\s*)?(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*[日号]?",
+        text,
+    )
     if not match:
         return ""
     month, day = int(match.group(1)), int(match.group(2))

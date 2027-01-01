@@ -252,6 +252,8 @@ class VoiceChatSettingsPage(QWidget):
         self._output_devices = output_devices()
 
         self._last_asr_backend = ""
+        self._tts_backend_dirty = False
+        self._secret_clear_pending = False
 
         # ---- 基础设置 ----
         self.enabled_check = ToggleSwitch(self)
@@ -310,7 +312,7 @@ class VoiceChatSettingsPage(QWidget):
         self.tts_backend_select = ModernSelect(self, width=230)
         for key, label in TTS_BACKENDS:
             self.tts_backend_select.addItem(label, key)
-        self.tts_backend_select.currentIndexChanged.connect(self._refresh_dependencies)
+        self.tts_backend_select.currentIndexChanged.connect(self._on_tts_backend_changed)
         self.tts_url_edit = QLineEdit(self)
         self.tts_url_edit.setPlaceholderText("如 http://127.0.0.1:9880")
         self.tts_autostart_check = ToggleSwitch(self)
@@ -345,6 +347,7 @@ class VoiceChatSettingsPage(QWidget):
         self.secret_edit = QLineEdit(self)
         self.secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.secret_edit.setPlaceholderText("粘贴豆包 API Key（留空不变）")
+        self.secret_edit.textChanged.connect(self._on_secret_text_changed)
         self.secret_state_label = QLabel("", self)
         self.secret_state_label.setObjectName("settingHint")
         self.secret_state_label.setFixedWidth(84)
@@ -754,14 +757,28 @@ class VoiceChatSettingsPage(QWidget):
         if row is not None:
             row.setVisible(visible)
 
+    def _on_tts_backend_changed(self, *_args) -> None:
+        self._tts_backend_dirty = True
+        self._refresh_dependencies()
+
+    def _on_secret_text_changed(self, text: str) -> None:
+        if text and self._secret_clear_pending:
+            self._secret_clear_pending = False
+            self._refresh_secret_state()
+
     def _refresh_secret_state(self) -> None:
         row = self.rows.get("voice_chat_doubao_key")
         if row is not None:
             # 说明文字保持固定，密钥状态放进固定宽度的独立标签，避免行高随文字变化。
             row.hint_label.setText(SECRET_HINT)
             row.hint_label.setToolTip(SECRET_HINT)
-        state_text = self._secret_state(DOUBAO_KEY_REF)
         label = getattr(self, "secret_state_label", None)
+        if self._secret_clear_pending:
+            if label is not None:
+                label.setText("待清除")
+                label.setToolTip("保存后将清除已保存的豆包 API Key")
+            return
+        state_text = self._secret_state(DOUBAO_KEY_REF)
         if label is not None:
             short = {"已保存": "已保存", "还没设置": "未设置"}.get(state_text, "仅内存")
             label.setText(short)
@@ -900,6 +917,8 @@ class VoiceChatSettingsPage(QWidget):
                       DEFAULT_CONTEXT_CHARS, CONTEXT_CHARS_RANGE))
 
         self.secret_edit.clear()
+        self._tts_backend_dirty = False
+        self._secret_clear_pending = False
         self._refresh_dependencies()
         self._refresh_hw_recommendation()
 
@@ -921,13 +940,22 @@ class VoiceChatSettingsPage(QWidget):
         set_value("voice_chat_asr_model_dir", self.asr_model_dir_edit.text().strip())
         set_value("voice_chat_asr_device", self.asr_device_select.currentData() or "auto")
 
-    def apply_tts_to_config(self) -> None:
-        """「模型与 API · 语音合成」写回：合成服务键 + 豆包云密钥（只进钥匙串）。"""
+    def apply_tts_to_config(self, *, defer_commit: bool = False) -> None:
+        """「语音对话 · 语音合成」写回：合成服务键 + 豆包云密钥（只进钥匙串）。"""
         if self.config is None:
             return
         set_value = self.config.set
 
-        set_value("voice_chat_tts_backend", self.tts_backend_select.currentData() or DEFAULT_TTS_BACKEND)
+        tts_backend = self.tts_backend_select.currentData() or DEFAULT_TTS_BACKEND
+        existing_backend = clean_choice(
+            self.config.get("voice_chat_tts_backend", DEFAULT_TTS_BACKEND),
+            TTS_BACKENDS, DEFAULT_TTS_BACKEND)
+        was_explicit = bool(self.config.get("voice_chat_tts_backend_explicit", False))
+        set_value("voice_chat_tts_backend", tts_backend)
+        # 用户未在界面改过合成引擎（且值未变）时，保留原本的 explicit=False，
+        # 避免打开再直接关闭设置窗废掉显卡本地合成自动推荐。
+        if not self._tts_backend_dirty and tts_backend == existing_backend and not was_explicit:
+            set_value("voice_chat_tts_backend_explicit", False)
         set_value("voice_chat_tts_url", self.tts_url_edit.text().strip())
         set_value("voice_chat_tts_autostart", self.tts_autostart_check.isChecked())
         set_value("voice_chat_tts_service_dir", self.tts_service_dir_edit.text().strip())
@@ -938,7 +966,19 @@ class VoiceChatSettingsPage(QWidget):
         set_value("voice_chat_tts_language", self.tts_language_select.currentData() or DEFAULT_TTS_LANGUAGE)
         set_value("voice_chat_tts_voice", self.tts_voice_edit.text().strip())
 
-        self._apply_secret()
+        if not defer_commit:
+            self.commit_after_save()
+
+    def commit_after_save(self) -> None:
+        """仅在配置落盘成功后提交豆包密钥写删与脏标记复位。"""
+        if self._secret_clear_pending and not self.secret_edit.text().strip():
+            tts_secrets.clear(DOUBAO_KEY_REF)
+            self._secret_clear_pending = False
+            self._refresh_secret_state()
+        else:
+            self._secret_clear_pending = False
+            self._apply_secret()
+        self._tts_backend_dirty = False
 
     def apply_behavior_to_config(self) -> None:
         """「语音对话」域写回：开关/音量/设备/断句等行为键。"""
@@ -991,7 +1031,7 @@ class VoiceChatSettingsPage(QWidget):
         self._apply_secret_field(self.secret_edit, DOUBAO_KEY_REF, "密钥没能保存上")
 
     def _on_secret_clear(self) -> None:
-        tts_secrets.clear(DOUBAO_KEY_REF)
+        self._secret_clear_pending = True
         self.secret_edit.clear()
         self._refresh_secret_state()
 

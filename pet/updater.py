@@ -1310,13 +1310,19 @@ def _extract_plugin_package(package_path: Path, kind: str, staging: Path) -> Non
             if info.is_dir():
                 target.mkdir(parents=True, exist_ok=True)
                 continue
-            total_bytes += max(0, int(info.file_size or 0))
-            if total_bytes > _MAX_PLUGIN_ARCHIVE_BYTES:
-                raise UpdateChannelError('invalid_package', '插件包解压后体积超过安全上限')
             target.parent.mkdir(parents=True, exist_ok=True)
             try:
                 with zf.open(info) as src, open(target, 'wb') as dst:
-                    shutil.copyfileobj(src, dst, length=1024 * 1024)
+                    while True:
+                        chunk = src.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total_bytes += len(chunk)
+                        if total_bytes > _MAX_PLUGIN_ARCHIVE_BYTES:
+                            raise UpdateChannelError('invalid_package', '插件包解压后体积超过安全上限')
+                        dst.write(chunk)
+            except UpdateChannelError:
+                raise
             except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
                 raise UpdateChannelError('invalid_package', f'解压插件包失败：{exc}') from exc
 
@@ -1464,7 +1470,11 @@ def download_plugin_update(
                         digest.update(chunk)
                         out.write(chunk)
             elif parsed.scheme.lower() in ('', 'file') or Path(raw).is_file():
-                source = Path(urllib.parse.unquote(parsed.path)) if parsed.scheme.lower() == 'file' else Path(raw)
+                source = (
+                    Path(urllib.request.url2pathname(parsed.path))
+                    if parsed.scheme.lower() == 'file'
+                    else Path(raw)
+                )
                 if not source.is_file():
                     raise UpdateChannelError('missing', f'找不到插件更新包：{source}')
                 if source.stat().st_size > _MAX_PLUGIN_ARCHIVE_BYTES:
@@ -1635,7 +1645,23 @@ def install_plugin_package(
         target_parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
             backup = target_parent / f'{new_version}.backup-{uuid.uuid4().hex[:6]}'
-            os.replace(target, backup)
+            last_exc: OSError | None = None
+            for attempt in range(4):
+                try:
+                    os.replace(target, backup)
+                    last_exc = None
+                    break
+                except PermissionError as exc:
+                    last_exc = exc
+                    time.sleep(0.05 * (attempt + 1))
+                except OSError as exc:
+                    last_exc = exc
+                    break
+            if last_exc is not None:
+                backup = None
+                raise UpdateChannelError(
+                    'install_failed', f'无法替换已有插件目录（文件可能被占用）：{last_exc}'
+                ) from last_exc
         try:
             os.replace(staging, target)
         except OSError as exc:

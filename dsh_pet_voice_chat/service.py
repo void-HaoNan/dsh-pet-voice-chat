@@ -838,6 +838,13 @@ class VoiceChatService:
         self._spoken_text = ""
         self._silent_reply = ""
         self._state = "idle"
+        mp = getattr(self, "_memory_provider", None)
+        close_mp = getattr(mp, "close", None)
+        if callable(close_mp):
+            try:
+                close_mp()
+            except Exception:
+                pass
 
     def set_volume(self, percent):
         """主音量（0–100）：转给播放器（PCM 级软件缩放，不碰系统音量），正在播时不打断一句。
@@ -978,14 +985,18 @@ class VoiceChatService:
                 self._asr_connect_reason = ""
                 self._trace_event("asr_ready", create=False,
                                   detail=reason or None)
-                if reason == "speech_start":
-                    keep = self._asr_speech_pending or self._utterance_captured
+                if reason in ("speech_start", "rearm"):
+                    keep = (
+                        self._asr_speech_pending
+                        or self._utterance_captured
+                        or (bool(self._det._speaking) and self._state != "idle")
+                    )
                 else:
                     keep = bool(self._det._speaking) and self._state != "idle"
                 if (self._asr is not None and not self._asr.is_closed() and keep):
                     for f in self._asr_pending:
                         self._asr.feed(f)
-                    if reason == "speech_start":
+                    if reason in ("speech_start", "rearm"):
                         # 建连完成时用户已静音（DEFINITE_END 先到）：立刻停会话要终句，
                         # 否则短句「嗯/好/停」会因端点已过而被整段丢弃。
                         if not getattr(self._det, "_speaking", False):
@@ -998,7 +1009,7 @@ class VoiceChatService:
                             self._asr.stop()
                         self._asr = None
                         self._asr_token += 1
-                    if reason == "speech_start":
+                    if reason in ("speech_start", "rearm"):
                         self._utterance_captured = False
                 self._asr_pending = []
         self._check_utterance_watchdog()
@@ -1334,7 +1345,7 @@ class VoiceChatService:
             self._notify_mic_activity(False)
             self._utterance_started_at = None
             self._asr_speech_pending = False
-            asr = self._asr
+            asr = None if self._asr_connecting else self._asr
             if asr is not None:
                 try:
                     asr.stop()
@@ -1422,6 +1433,8 @@ class VoiceChatService:
         # 重臂：预置说话中（短插话仍走端点）+ 异步建连（同步建连 ~700ms 会吞新句字首）
         self._det.reset(speaking=True)
         self._barge.reset()
+        self._utterance_captured = True
+        self._utterance_started_at = time.monotonic()
         self._rearm_asr_async()
         if self.on_interrupt is not None:
             try:
@@ -1641,15 +1654,15 @@ class VoiceChatService:
                     language=self._asr_language,
                     **callbacks,
                 )
-                self._asr = asr
                 asr.start(timeout=120.0 if self._asr_backend == "qwen3" else 15.0)
+                self._asr = asr
             else:
                 asr = DoubaoCloudAsr(
                     api_key=self._asr_key,
                     **callbacks,
                 )
-                self._asr = asr
                 asr.start(timeout=10.0)
+                self._asr = asr
         except Exception as exc:
             if local:
                 self._log(
@@ -1996,6 +2009,9 @@ class VoiceChatService:
         self._turn_memory_user_text = ""
         self._turn_memory_user_set = False
         self._spoken_text = ""
+        self._spec_text = None
+        self._speculative = False
+        self._turn_gate.set()
         self._scene_filter = None
         self._turn_scene_hint = None
         self._scene_prev = SCENE_AMBIENT if drop_reason == "ambient" else self._scene_prev
@@ -2026,6 +2042,9 @@ class VoiceChatService:
         self._turn_memory_user_text = ""
         self._turn_memory_user_set = False
         self._spoken_text = ""
+        self._spec_text = None
+        self._speculative = False
+        self._turn_gate.set()
         self._scene_filter = None
         self._turn_scene_hint = None
         self._scene_prev = (
@@ -2068,6 +2087,13 @@ class VoiceChatService:
                 "scene_decision", source=MIC, scene=decision.scene,
                 reason=decision.reason, wake_name=decision.wake_name or None)
         recalled = self._memory_recall(text, MIC)
+        memory_text_clean = text
+        if decision is not None and getattr(decision, "wake_name", ""):
+            wake = str(decision.wake_name)
+            if memory_text_clean.lower().startswith(wake.lower()):
+                stripped_wake = memory_text_clean[len(wake):].lstrip(" ，,、:：!！?？\t")
+                if stripped_wake:
+                    memory_text_clean = stripped_wake
         prompt_text = text
         mic_turn = self._arbiter.submit(MIC, text, {"source": "mic"})
         if mic_turn is not None and mic_turn.items:
@@ -2083,12 +2109,12 @@ class VoiceChatService:
             self._spec_text = None
             self._send_llm(prompt_text, source=MIC, turn=mic_turn,
                            memory_text=recalled,
-                           memory_user_text=text,
+                           memory_user_text=memory_text_clean,
                            scene_decision=decision)  # 不等→取消重发
         elif self._spec_text is None:
             self._send_llm(prompt_text, source=MIC, turn=mic_turn,
                            memory_text=recalled,
-                           memory_user_text=text,
+                           memory_user_text=memory_text_clean,
                            scene_decision=decision)
         else:
             # 推测文本与终句全等：放行门控，沿用已在跑的请求（首 token 已抢进说话尾巴）
@@ -2100,7 +2126,7 @@ class VoiceChatService:
                 self._active_turn = mic_turn
             self._turn_source = MIC
             self._turn_user_text = prompt_text
-            self._turn_memory_user_text = text
+            self._turn_memory_user_text = memory_text_clean
             self._turn_memory_user_set = True
             if decision is not None:
                 self._turn_scene_hint = decision.scene
@@ -2266,7 +2292,6 @@ class VoiceChatService:
     def _consume_error(self, msg: str):
         self._log(f"[voice] LLM 错误：{msg}")
         self._report_error("llm", msg)
-        was_speculative = self._speculative or self._spec_text is not None
         self._llm_active = False
         self._finish_active_turn()
         self._turn_user_text = ""  # 错误轮不入史
@@ -2282,12 +2307,12 @@ class VoiceChatService:
         self._settle_pending = False
         self._scene_filter = None
         self._turn_scene_hint = None
-        if was_speculative:
-            self._generation += 1
-            self._drain_queue(self._sentences)
-            self._buffer = ""
-            self._pending = ""
-            self._held = ""
+        self._generation += 1
+        self._close_active_tts_stream()
+        self._drain_queue(self._sentences)
+        self._buffer = ""
+        self._pending = ""
+        self._held = ""
         self._state = "listening"
 
     def _enqueue_sentence(self, sentence: str):

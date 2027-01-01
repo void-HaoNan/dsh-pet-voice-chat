@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import shiboken6
@@ -182,14 +183,23 @@ class ToggleSwitch(QAbstractButton):
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        track = "#0a84ff" if self.isChecked() else ("#3a3a42" if _widget_dark(self) else "#dedede")
+        dark = _widget_dark(self)
+        enabled = self.isEnabled()
+        if not enabled:
+            painter.setOpacity(0.48)
+        accent = "#409cff" if dark else "#0a84ff"
+        track = accent if self.isChecked() else ("#3a3a42" if dark else "#dedede")
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(track))
-        painter.drawRoundedRect(QRectF(0, 1, 38, 20), 10, 10)
-        knob_x = 19.0 if self.isChecked() else 2.0
+        painter.drawRoundedRect(QRectF(1, 2, 36, 18), 9, 9)
+        if self.hasFocus() and enabled:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(QColor(accent), 1.5))
+            painter.drawRoundedRect(QRectF(0.75, 1.25, 36.5, 19.5), 9.75, 9.75)
+        knob_x = 19.0 if self.isChecked() else 2.5
         painter.setBrush(QColor("#ffffff"))
         painter.setPen(QPen(QColor("#c9c9c9"), 0.5))
-        painter.drawEllipse(QRectF(knob_x, 2, 18, 18))
+        painter.drawEllipse(QRectF(knob_x, 3, 16, 16))
 
 IMAGE_NAME_FILTER = "图片文件 (*.png *.jpg *.jpeg *.webp *.bmp *.gif *.tif *.tiff)"
 
@@ -995,16 +1005,31 @@ class ModernSelect(QAbstractButton):
         self.update()
         super().leaveEvent(event)
 
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.key() in (
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+            Qt.Key.Key_Down,
+            Qt.Key.Key_Up,
+        ):
+            self._open_popup()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def paintEvent(self, event) -> None:  # noqa: N802
         del event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         dark = _widget_dark(self)
+        enabled = self.isEnabled()
+        if not enabled:
+            painter.setOpacity(0.55)
         bg, border_idle, fg = ("#2e2e35", "#4a4a54", "#e4e4e9") if dark else ("#ffffff", "#cfd4da", "#202124")
         hover_border = "#56565f" if dark else "#aeb6c0"
-        border = "#0a84ff" if self.hasFocus() else (hover_border if self._hovered else border_idle)
+        border = "#0a84ff" if (self.hasFocus() and enabled) else (hover_border if (self._hovered and enabled) else border_idle)
         painter.setBrush(QColor(bg))
-        painter.setPen(QPen(QColor(border), 1.5 if self.hasFocus() else 1.0))
+        painter.setPen(QPen(QColor(border), 1.5 if (self.hasFocus() and enabled) else 1.0))
         painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1.0, self.height() - 1.0), 8, 8)
         painter.setPen(QColor(fg))
         painter.drawText(QRectF(10, 0, self.width() - 34, self.height()), Qt.AlignmentFlag.AlignVCenter, self.currentText())
@@ -1015,6 +1040,13 @@ class BrowserSpinBox(QSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedWidth(92)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
@@ -1025,6 +1057,13 @@ class BrowserDoubleSpinBox(QDoubleSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedWidth(92)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def wheelEvent(self, event) -> None:  # noqa: N802
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
 
     def paintEvent(self, event) -> None:  # noqa: N802
         super().paintEvent(event)
@@ -1368,6 +1407,10 @@ class SettingRow(QFrame):
                 return
         except Exception:  # noqa: BLE001
             popover = None
+        # Popup 刚因再次点击「?」而自动隐藏时，抑制同一次点击立即重新弹出
+        if time.monotonic() - float(getattr(self, "_hint_popover_closed_at", 0.0) or 0.0) < 0.25:
+            self._hint_popover_closed_at = 0.0
+            return
         text = self.hint_label.text()
         if popover is None or not shiboken6.isValid(popover):
             popover = HintPopover(text, self)
@@ -1606,6 +1649,8 @@ class SettingRow(QFrame):
             and obj is popover
             and event.type() in (QEvent.Type.Hide, QEvent.Type.Close)
         ):
+            if self.help_button.underMouse():
+                self._hint_popover_closed_at = time.monotonic()
             self._set_hint_popover_open(False)
         if (
             getattr(self, "_control_slot", None) is not None

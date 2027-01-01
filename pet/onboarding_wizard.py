@@ -312,6 +312,8 @@ class OnboardingWizard(QDialog):
         self._voice_job_factory = voice_job_factory
         self._chat_path = DEFAULT_CHAT_PATH
         self._test_thread: threading.Thread | None = None
+        self._test_req_id = 0
+        self._test_active_req_id = 0
         self._model_dialog = None
         self._test_failed = False
         self._last_test_error = ""
@@ -341,6 +343,7 @@ class OnboardingWizard(QDialog):
         self._tts_failed_note = ""
         self._voice_keyring_warning = ""
         self._syncing_voice_key = False
+        self._tts_key_editing = False
         self._download_texts = {
             "asr": "下载本地识别组件",
             "tts": "下载本地合成组件",
@@ -1265,6 +1268,7 @@ class OnboardingWizard(QDialog):
         self._sync_template_cards()
         self._reset_test_state()
     def _reset_test_state(self) -> None:
+        self._test_req_id += 1
         self._test_failed = False
         self._last_test_error = ""
         self.test_result_label.setText("未测试")
@@ -1564,6 +1568,9 @@ class OnboardingWizard(QDialog):
             self.test_result_label.setText("当前版本未包含 AI 对话模块，无法测试连接。")
             return
         connection_fn = self._resolve_test_connection_fn()
+        self._test_req_id += 1
+        req_id = self._test_req_id
+        self._test_active_req_id = req_id
         self._test_failed = False
         self._last_test_error = ""
         self.test_button.setEnabled(False)
@@ -1574,24 +1581,28 @@ class OnboardingWizard(QDialog):
         self._update_navigation()
         thread = threading.Thread(
             target=self._test_worker,
-            args=(provider, connection_fn),
+            args=(provider, connection_fn, req_id),
             daemon=True,
             name="pet-onboarding-connection-test",
         )
         self._test_thread = thread
         thread.start()
 
-    def _test_worker(self, provider, connection_fn) -> None:
+    def _test_worker(self, provider, connection_fn, req_id: int = 0) -> None:
         try:
             ok, message = connection_fn(provider, timeout=10.0)
         except Exception as exc:
             ok, message = False, f"测试连接失败：{exc}"
+        if req_id and req_id != self._test_req_id:
+            return
         _safe_emit(self, "test_done", bool(ok), str(message or ""))
 
     def _on_test_done(self, ok: bool, message: str) -> None:
         self._test_thread = None
         self.test_button.setEnabled(True)
         self.test_button.setText("测试连接")
+        if self._test_active_req_id and self._test_active_req_id != self._test_req_id:
+            return
         if ok:
             self._test_failed = False
             self._last_test_error = ""
@@ -1864,6 +1875,7 @@ class OnboardingWizard(QDialog):
     def _on_doubao_key_changed(self, source: str, text: str) -> None:
         if self._syncing_voice_key:
             return
+        self._tts_key_editing = (source == "tts")
         self._syncing_voice_key = True
         try:
             target_attr = ("tts_doubao_key_edit" if source == "asr"
@@ -1880,6 +1892,7 @@ class OnboardingWizard(QDialog):
 
     # ------------------------------------------------------------ 进入页面 / 初始化
     def _enter_asr_page(self) -> None:
+        self._tts_key_editing = False
         if not self._voice_pages_initialized:
             self._sync_voice_pages()
         else:
@@ -2334,7 +2347,8 @@ class OnboardingWizard(QDialog):
             notice = "在豆包控制台同时开通语音识别与语音合成，共用同一把 Key。"
         self.tts_key_status_label.setText(status)
         self.tts_key_status_label.setVisible(bool(status))
-        self.tts_doubao_key_edit.setVisible(not has_key)
+        collapse_tts_key = has_key and not self._tts_key_editing
+        self.tts_doubao_key_edit.setVisible(not collapse_tts_key)
         self.tts_doubao_notice.setText(notice)
         self.tts_doubao_notice.setToolTip(notice)
         self._apply_tts_choice_state()
@@ -2361,9 +2375,10 @@ class OnboardingWizard(QDialog):
         self.tts_doubao_box.setVisible(choice == VOICE_CHOICE_DOUBAO)
         self.tts_local_box.setVisible(choice == VOICE_CHOICE_LOCAL)
         has_key = bool(self._doubao_key_text() or self._doubao_key_present())
-        self.tts_doubao_key_edit.setVisible(not has_key)
+        collapse_tts_key = has_key and not self._tts_key_editing
+        self.tts_doubao_key_edit.setVisible(not collapse_tts_key)
         self.tts_doubao_key_edit.setEnabled(
-            (not busy) and choice == VOICE_CHOICE_DOUBAO and not has_key)
+            (not busy) and choice == VOICE_CHOICE_DOUBAO and not collapse_tts_key)
         self.tts_voice_combo.setEnabled((not busy) and choice == VOICE_CHOICE_DOUBAO)
         for combo in (self.tts_output_device_combo, self.tts_language_combo):
             combo.setEnabled(not busy)
@@ -2699,7 +2714,7 @@ class OnboardingWizard(QDialog):
                 lines.append(
                     "⚠ 请确认已在豆包控制台同时开通「语音合成」服务（共用同一把 Key）。")
             else:
-                lines.append("⚠ 尚未填写豆包 Key（可在 设置 → 模型与 API 填写）。")
+                lines.append("⚠ 尚未填写豆包 Key（可在 设置 → 语音对话 填写）。")
         elif tts_choice == VOICE_CHOICE_LOCAL:
             tts_packs = tuple(self._tts_module_plan().get("packs") or ())
             if not tts_packs:

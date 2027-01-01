@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
-    QSpinBox,
     QScrollArea,
     QSizePolicy,
     QVBoxLayout,
@@ -136,6 +135,10 @@ class _AiSettingsPage(QWidget):
         self._provider_drafts: dict[str, dict] = {}
         self._provider_dirty_fields: set[str] = set()
         self._deleted_provider_ids: set[str] = set()
+        self._pending_deleted_credential_ids: set[str] = set()
+        self._pending_secret_ops: list[tuple] = []
+        self._pending_clear_web_dirty = False
+        self._pending_clear_bg_crops = False
         self._added_provider_ids: set[str] = set()
         self._web_dirty_fields: set[str] = set()
         self._loading_provider = False
@@ -231,7 +234,7 @@ class _AiSettingsPage(QWidget):
         # 档 B 自动提炼（默认开：被动形成；文案如实写明会多用模型调用）。
         self.chat_memory_auto_extract = ToggleSwitch()
         self.chat_memory_auto_extract.setChecked(bool(config.get("chat_memory_auto_extract", True)))
-        self.chat_memory_extract_interval = QSpinBox()
+        self.chat_memory_extract_interval = BrowserSpinBox(self)
         self.chat_memory_extract_interval.setRange(1, 20)
         self.chat_memory_extract_interval.setValue(int(config.get("chat_memory_extract_interval", 5) or 5))
         self.memory_semantic_enabled = ToggleSwitch()
@@ -539,7 +542,7 @@ class _AiSettingsPage(QWidget):
         self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
         self.add_provider_btn.setToolTip("新建服务商（可选模板或复制当前服务）")
         self.add_provider_btn.clicked.connect(self._on_add_provider_clicked)
-        self.delete_provider_btn.clicked.connect(self._delete_provider)
+        self.delete_provider_btn.clicked.connect(self._on_delete_provider_clicked)
         self.name.textChanged.connect(lambda *_: self._mark_provider_dirty("name"))
         self.name.textChanged.connect(lambda *_: self._update_provider_combo_label())
         self.url.textChanged.connect(lambda *_: self._mark_provider_dirty("base_url"))
@@ -990,38 +993,54 @@ class _AiSettingsPage(QWidget):
             if vision_model:
                 new.vision_model = vision_model
         else:
-            name = f"{base.name} 副本"
+            base_draft = self._provider_drafts.get(base.provider_id, {})
+            src_name = str(base_draft.get("name") if base_draft.get("name") is not None else base.name)
+            name = f"{src_name} 副本"
             new = self._provider_config_type(
                 new_id,
                 name=name,
-                base_url=base.base_url,
+                base_url=str(base_draft.get("base_url") if base_draft.get("base_url") is not None else base.base_url),
                 chat_path=base.chat_path,
-                model=base.model,
+                model=str(base_draft.get("model") if base_draft.get("model") is not None else base.model),
                 api_key_ref=f"provider/{new_id}",
-                timeout=base.timeout,
-                temperature=base.temperature,
-                max_tokens=base.max_tokens,
-                vision_model=base.vision_model,
-                vision_same_as_chat=base.vision_same_as_chat,
-                vision_base_url=base.vision_base_url,
+                timeout=float(base_draft.get("timeout", base.timeout)),
+                temperature=float(base_draft.get("temperature", base.temperature)),
+                max_tokens=int(base_draft.get("max_tokens", base.max_tokens)),
+                vision_model=str(base_draft.get("vision_model", base.vision_model)),
+                vision_same_as_chat=bool(base_draft.get("vision_same_as_chat", base.vision_same_as_chat)),
+                vision_base_url=str(base_draft.get("vision_base_url", base.vision_base_url)),
                 vision_api_key_ref=f"provider/{new_id}/vision",
-                verify_ssl=base.verify_ssl,
-                thinking=base.thinking,
-                reasoning_effort=base.reasoning_effort,
+                verify_ssl=bool(base_draft.get("verify_ssl", base.verify_ssl)),
+                thinking=str(base_draft.get("thinking", base.thinking) or "auto"),
+                reasoning_effort=str(base_draft.get("reasoning_effort", base.reasoning_effort) or "high"),
             )
-        # 副本与源 Provider 共用同一套 API 凭据：复制到新 Provider 自己的钥匙串
-        # 条目（草稿随保存落盘），否则复制出空 Key 的副本并切为 active 后，聊天窗 /
-        # 快速对话/识屏全部 401，只有回退遗留 Key 的语音对话还能用。
+        # 副本与源 Provider 共用同一套 API 凭据（含尚未保存的草稿 Key 与视觉 Key）：
+        # 复制到新 Provider 自己的钥匙串条目（草稿随保存落盘），避免切为 active 后 401。
         base_key = ""
+        base_vision_key = ""
         if template is None:
-            base_key = str(base.api_key or "").strip()
-            if not base_key:
-                ref = str(base.api_key_ref or "").strip()
-                if ref:
-                    try:
-                        base_key = str(self._secret_store_type().get(ref) or "").strip()
-                    except Exception:  # noqa: BLE001 - 钥匙串读取失败按无 Key 处理
-                        base_key = ""
+            base_draft = self._provider_drafts.get(base.provider_id, {})
+            if not base_draft.get("key_clear"):
+                base_key = str(base_draft.get("key") or "").strip() or str(base.api_key or "").strip()
+                if not base_key:
+                    ref = str(base.api_key_ref or "").strip()
+                    if ref:
+                        try:
+                            base_key = str(self._secret_store_type().get(ref) or "").strip()
+                        except Exception:  # noqa: BLE001 - 钥匙串读取失败按无 Key 处理
+                            base_key = ""
+            if not base_draft.get("vision_key_clear"):
+                base_vision_key = (
+                    str(base_draft.get("vision_key") or "").strip()
+                    or str(base.vision_api_key or "").strip()
+                )
+                if not base_vision_key:
+                    vref = str(base.vision_api_key_ref or "").strip()
+                    if vref:
+                        try:
+                            base_vision_key = str(self._secret_store_type().get(vref) or "").strip()
+                        except Exception:  # noqa: BLE001 - 钥匙串读取失败按无 Key 处理
+                            base_vision_key = ""
         self.settings.providers[new_id] = new
         self._added_provider_ids.add(new_id)
         self._provider_drafts[new_id] = {
@@ -1035,7 +1054,7 @@ class _AiSettingsPage(QWidget):
             "vision_model": new.vision_model,
             "vision_same_as_chat": new.vision_same_as_chat,
             "vision_base_url": new.vision_base_url,
-            "vision_key": "",
+            "vision_key": base_vision_key,
             "vision_key_clear": False,
             "key_clear": False,
             "verify_ssl": new.verify_ssl,
@@ -1052,6 +1071,30 @@ class _AiSettingsPage(QWidget):
         self._load_provider_ui(new_id)
         self._update_provider_buttons()
 
+    def _on_delete_provider_clicked(self) -> None:
+        if len(self.settings.providers) <= 1:
+            return
+        pid = self.provider_combo.currentData()
+        provider = self.settings.providers.get(pid) if pid else None
+        if provider is None:
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("删除服务商")
+        box.setText(f"确定要删除服务商「{provider.name}」吗？")
+        box.setInformativeText("保存设置后将从列表移除，并一并清除它保存在系统钥匙串里的 API Key。")
+        keep_btn = box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+        delete_btn = box.addButton("删除", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(keep_btn)
+        box.setEscapeButton(keep_btn)
+        try:
+            box.exec()
+            confirmed = box.clickedButton() is delete_btn
+        finally:
+            box.deleteLater()
+        if confirmed:
+            self._delete_provider()
+
     def _delete_provider(self) -> None:
         if len(self.settings.providers) <= 1:
             return
@@ -1062,8 +1105,8 @@ class _AiSettingsPage(QWidget):
         self._provider_drafts.pop(pid, None)
         self._provider_dirty_fields.clear()
         self._deleted_provider_ids.add(pid)
+        self._pending_deleted_credential_ids.add(pid)
         self._added_provider_ids.discard(pid)
-        self._clear_provider_credentials(pid)
         self._loading_provider = True
         try:
             self.provider_combo.clear()
@@ -1238,33 +1281,23 @@ class _AiSettingsPage(QWidget):
         key = str(draft.get("key") or "")
         if key:
             p.api_key_ref = p.api_key_ref or f"provider/{provider_id}"
-            if self._secret_store_type().set(p.api_key_ref, key):
-                self._secret_presence[p.api_key_ref] = True
-            else:
-                p.api_key = key
-                QMessageBox.warning(self, "安全存储不可用", "无法使用系统安全存储，Key 仅本次运行保留，重启需重输。")
+            p.api_key = ""
+            self._pending_secret_ops.append(("set_chat", provider_id, p.api_key_ref, key))
         elif draft.get("key_clear"):
             ref = p.api_key_ref or f"provider/{provider_id}"
-            self._clear_secret_refs((ref,))
             p.api_key = ""
             p.api_key_ref = ref
-            draft["key"] = ""
-            draft["key_clear"] = False
+            self._pending_secret_ops.append(("clear_chat", provider_id, ref, ""))
         vkey = str(draft.get("vision_key") or "")
         if vkey:
             p.vision_api_key_ref = p.vision_api_key_ref or f"provider/{provider_id}/vision"
-            if self._secret_store_type().set(p.vision_api_key_ref, vkey):
-                self._secret_presence[p.vision_api_key_ref] = True
-            else:
-                p.vision_api_key = vkey
-                QMessageBox.warning(self, "安全存储不可用", "无法使用系统安全存储，Key 仅本次运行保留，重启需重输。")
+            p.vision_api_key = ""
+            self._pending_secret_ops.append(("set_vision", provider_id, p.vision_api_key_ref, vkey))
         elif draft.get("vision_key_clear"):
             ref = p.vision_api_key_ref or f"provider/{provider_id}/vision"
-            self._clear_secret_refs((ref,))
             p.vision_api_key = ""
             p.vision_api_key_ref = ref
-            draft["vision_key"] = ""
-            draft["vision_key_clear"] = False
+            self._pending_secret_ops.append(("clear_vision", provider_id, ref, ""))
 
     def _apply_web_search_settings(self) -> None:
         web = self.settings.web_search
@@ -1280,14 +1313,10 @@ class _AiSettingsPage(QWidget):
         key = self.web_search_key.text().strip()
         if key:
             web.api_key_ref = web.api_key_ref or "websearch/api"
-            if self._secret_store_type().set(web.api_key_ref, key):
-                web.api_key = ""
-            else:
-                web.api_key = key
-                QMessageBox.warning(self, "安全存储不可用", "无法使用系统安全存储，搜索 API Key 仅本次运行保留，重启需重输。")
-            self.web_search_key.clear()
+            web.api_key = ""
+            self._pending_secret_ops.append(("set_web", "", web.api_key_ref, key))
         self.settings.attach_runtime()
-        self._web_dirty_fields.clear()
+        self._pending_clear_web_dirty = True
 
     def provisional_config(self):
         provider = self.settings.active_config
@@ -1436,10 +1465,13 @@ class _AiSettingsPage(QWidget):
             self._roleplay_scene, self._roleplay_cast = dialog.values()
         dialog.deleteLater()
 
-    def save(self) -> None:
+    def save(self, *, defer_commit: bool = False) -> None:
         # 保存前基于磁盘最新配置重取快照：另一个设置窗口（AI 设置/桌宠设置 AI 页）
         # 可能在本窗口打开期间改过 Provider 结构；先保留本窗口的 provider 草稿/
         # 新增/删除，再与磁盘快照合并，避免覆盖其它窗口新增的结构。
+        self._pending_secret_ops = []
+        self._pending_clear_web_dirty = False
+        self._pending_clear_bg_crops = False
         old_settings = self.settings
         self._capture_current_draft()
         self.settings = self.config.chat_settings()
@@ -1491,7 +1523,7 @@ class _AiSettingsPage(QWidget):
                 else:
                     crops[key] = box
             self.config.set("chat_bg_crops", crops)
-            self._bg_crop_edits.clear()  # 落盘后编辑集失效：页面若复用，None 删除标记不得再次删外部新写入
+            self._pending_clear_bg_crops = True
         self.config.set("modern_chat_card_opacity", self.message_card_opacity.value())
         # 系统通知按脏标记合并：未拨动开关保持磁盘最新值（宿主 save 前已 reload），
         # 打开期间外部（老聊天设置即存）对该键的改动不被构造期快照回滚。
@@ -1511,6 +1543,63 @@ class _AiSettingsPage(QWidget):
         if _voice_chat_active:
             self.config.set("voice_chat_memory_enabled", self.voice_chat_memory_enabled.isChecked())
         self.config.set_chat_settings(self.settings)
+        if not defer_commit:
+            self.commit_after_save()
+
+    def commit_after_save(self) -> None:
+        """仅在配置真正落盘成功后执行钥匙串写删并清理脏状态，避免保存失败重试丢改动。"""
+        ops = list(self._pending_secret_ops)
+        self._pending_secret_ops.clear()
+        for kind, pid, ref, secret_value in ops:
+            provider = self.settings.providers.get(pid) if pid else None
+            draft = self._provider_drafts.get(pid) if pid else None
+            if kind == "set_chat":
+                if self._secret_store_type().set(ref, secret_value):
+                    self._secret_presence[ref] = True
+                else:
+                    if provider is not None:
+                        provider.api_key = secret_value
+                    QMessageBox.warning(
+                        self, "安全存储不可用",
+                        "无法使用系统安全存储，Key 仅本次运行保留，重启需重输。")
+            elif kind == "clear_chat":
+                self._clear_secret_refs((ref,))
+                if draft is not None:
+                    draft["key"] = ""
+                    draft["key_clear"] = False
+            elif kind == "set_vision":
+                if self._secret_store_type().set(ref, secret_value):
+                    self._secret_presence[ref] = True
+                else:
+                    if provider is not None:
+                        provider.vision_api_key = secret_value
+                    QMessageBox.warning(
+                        self, "安全存储不可用",
+                        "无法使用系统安全存储，Key 仅本次运行保留，重启需重输。")
+            elif kind == "clear_vision":
+                self._clear_secret_refs((ref,))
+                if draft is not None:
+                    draft["vision_key"] = ""
+                    draft["vision_key_clear"] = False
+            elif kind == "set_web":
+                web = self.settings.web_search
+                if self._secret_store_type().set(ref, secret_value):
+                    web.api_key = ""
+                else:
+                    web.api_key = secret_value
+                    QMessageBox.warning(
+                        self, "安全存储不可用",
+                        "无法使用系统安全存储，搜索 API Key 仅本次运行保留，重启需重输。")
+                self.web_search_key.clear()
+        for pid in list(self._pending_deleted_credential_ids):
+            self._clear_provider_credentials(pid)
+        self._pending_deleted_credential_ids.clear()
+        if self._pending_clear_web_dirty:
+            self._web_dirty_fields.clear()
+            self._pending_clear_web_dirty = False
+        if self._pending_clear_bg_crops:
+            self._bg_crop_edits.clear()
+            self._pending_clear_bg_crops = False
         self._key_clear_pending = False
         self._vision_key_clear_pending = False
         self._refresh_key_clear_ui()

@@ -166,12 +166,18 @@ class MessageBubble(QFrame):
         if role == "user":
             root.setDirection(QHBoxLayout.Direction.RightToLeft)
 
-    def _set_body_text(self, text: str) -> None:
+    def _set_body_text(self, text: str, *, markdown: bool | None = None) -> None:
         """助手气泡按 Markdown 渲染；所有 chat surface 统一渲染，落盘原文不变。
-        用户气泡保持纯文本（用户输入里的 < 符号等不当 HTML 解析）。"""
+        用户气泡与显式 ``markdown=False`` 的错误气泡保持纯文本（不当 HTML 解析）。"""
         self._raw_text = str(text)
-        if self.role == "assistant" and text:
+        use_markdown = (self.role == "assistant") if markdown is None else bool(markdown)
+        if use_markdown and text:
             self.body.setTextFormat(Qt.TextFormat.RichText)
+            self.body.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextBrowserInteraction
+                | Qt.TextInteractionFlag.TextSelectableByKeyboard
+            )
+            self.body.setOpenExternalLinks(True)
             self.body.setText(markdown_to_html(str(text)))
         else:
             self.body.setTextFormat(Qt.TextFormat.PlainText)
@@ -192,8 +198,8 @@ class MessageBubble(QFrame):
         action.triggered.connect(self.pin_requested)
         menu.popup(event.globalPos())
 
-    def set_content(self, text: str) -> None:
-        self._set_body_text(text)
+    def set_content(self, text: str, *, markdown: bool | None = None) -> None:
+        self._set_body_text(text, markdown=markdown)
 
     def set_state(self, state: str) -> None:
         self.state = state

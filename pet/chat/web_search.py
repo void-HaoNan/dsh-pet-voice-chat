@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import html as _html
 import http.client
+import ipaddress
 import json
 import re
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -263,6 +265,41 @@ def _search_engine(engine, query, limit, settings, timeout, verify_ssl) -> list[
     return parse_duckduckgo_html(page, limit)
 
 
+def _assert_public_web_url(url: str) -> None:
+    """拒绝指向本机/内网/链路本地/保留地址的网页抓取，防止模型提示词注入触发 SSRF。"""
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or '').strip().lower().rstrip('.')
+    if not host:
+        raise WebSearchError('网页地址无效：缺少主机名')
+    if host in ('localhost', 'localhost.localdomain') or host.endswith('.localhost'):
+        raise WebSearchError('出于安全原因，禁止抓取本机或内网地址')
+
+    def _check_ip(addr_str: str) -> None:
+        try:
+            ip = ipaddress.ip_address(addr_str)
+        except ValueError:
+            return
+        if (
+            ip.is_loopback
+            or ip.is_private
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+            or ip.is_unspecified
+        ):
+            raise WebSearchError('出于安全原因，禁止抓取本机或内网地址')
+
+    _check_ip(host)
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == 'https' else 80), type=socket.SOCK_STREAM)
+    except OSError:
+        return
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr:
+            _check_ip(str(sockaddr[0]))
+
+
 def fetch_page_text(url: str, *, timeout: float = 15.0, verify_ssl: bool = True, max_chars: int = 5000) -> str:
     url = str(url or '').strip()
     try:
@@ -271,6 +308,7 @@ def fetch_page_text(url: str, *, timeout: float = 15.0, verify_ssl: bool = True,
         raise WebSearchError(f'网页地址无效：{exc}') from exc
     if scheme not in ('http', 'https'):
         raise WebSearchError('只支持 http/https 网址')
+    _assert_public_web_url(url)
     try:
         page, ctype = _http_get(url, timeout=timeout, verify_ssl=verify_ssl)
         if ctype and 'html' not in ctype and 'text' not in ctype:

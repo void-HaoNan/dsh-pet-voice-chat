@@ -15,15 +15,13 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox
-
 from .config import (
     DEFAULT_QUIET_ALSO_ON_FULLSCREEN,
     DEFAULT_QUIET_MINUTES,
     QUIET_MINUTE_CHOICES,
 )
 from .quiet_mode import quiet_duration_label
-from .settings_widgets import SettingRow, ToggleSwitch
+from .settings_widgets import ModernSelect, SettingRow, ToggleSwitch
 
 #: 设置行 objectName 键（``settingRow_<key>``），测试与搜索按它定位。
 ROW_KEYS = ("quiet_minutes_default", "quiet_also_on_fullscreen")
@@ -33,7 +31,7 @@ def create_quiet_controls(dialog) -> None:
     """创建默认档下拉与全屏联动开关（幂等：域重建会再调一次）。"""
     if getattr(dialog, "quiet_minutes_select", None) is not None:
         return
-    selector = QComboBox(dialog)
+    selector = ModernSelect(dialog, width=170)
     selector.setObjectName("quietMinutesSelect")
     # 档位与右键菜单**同一份列表**（config.QUIET_MINUTE_CHOICES），不另抄一份；
     # 文案共用 quiet_mode.quiet_duration_label，菜单/设置页永远说的是同一句话。

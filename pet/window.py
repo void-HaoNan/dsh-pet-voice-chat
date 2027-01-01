@@ -3725,27 +3725,24 @@ class PetWindow(QWidget, WindowFeatureGateMixin):
         if getattr(self, "_active_context_menu", None) is menu:
             self._active_context_menu = None
         if callbacks:
+            from .context_menus.shared import has_busy_icon_pool
+
             def dispatch_callbacks() -> None:
                 for callback in callbacks:
                     callback()
 
             def schedule_after_menu_destroyed(*_args) -> None:
-                # Windows may keep the translucent popup's native backing
-                # surface alive briefly after exec() returns. Wait for the
-                # QMenu QObject to be destroyed, then yield once more before
-                # showing or activating another top-level window.
                 try:
                     if not shiboken6.isValid(self):
                         return
                     QTimer.singleShot(0, self, dispatch_callbacks)
                 except RuntimeError:
-                    # The owning pet can be destroyed between isValid() and
-                    # registering the context-bound timer during shutdown or
-                    # character replacement. Its menu command is no longer
-                    # meaningful, so discard it without touching Qt again.
                     return
 
-            menu.destroyed.connect(schedule_after_menu_destroyed)
+            if has_busy_icon_pool(menu):
+                QTimer.singleShot(0, self, dispatch_callbacks)
+            else:
+                menu.destroyed.connect(schedule_after_menu_destroyed)
         # 菜单使用完毕即释放整棵菜单树（overlay 路径共用同一收口，见
         # context_menus.shared.release_menu_tree）
         release_menu_tree(menu)

@@ -1111,20 +1111,20 @@ class PetSpeechBubble(QFrame):
             self._suppress_hide_event = previous
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if self._interactive and event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-            event.accept()
-            return
         if (
             self._interactive_active
             and self._pages
             and event.button() == Qt.MouseButton.LeftButton
             and self._page_index < len(self._pages) - 1
         ):
-            # 交互气泡（审批/提问按钮）：点击气泡主体翻到下一页；末页不再消费
-            # 点击，保持既有交互行为。
+            # 交互气泡（审批/提问按钮）：优先于普通聊天气泡点击，点击主体翻到下一页；
+            # 末页不再消费点击，保持既有交互行为。
             self._page_index += 1
             self._flip_to_page(self._page_index)
+            event.accept()
+            return
+        if self._interactive and event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
             event.accept()
             return
         super().mouseReleaseEvent(event)

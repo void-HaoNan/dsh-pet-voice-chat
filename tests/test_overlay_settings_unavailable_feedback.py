@@ -113,6 +113,25 @@ def test_open_settings_for_hands_off_stays_silent(tmp_path):
         _teardown(shell)
 
 
+def test_open_settings_for_routes_inprocess_when_plugins_need_live_host(tmp_path):
+    """存在已启用插件时，Overlay 桌宠设置必须走进程内设置窗以带真实 PluginHost。"""
+    shell, _made = _make_persistent_shell(tmp_path)
+    try:
+        calls: list[str] = []
+        shell._instance._plugin_settings_need_inprocess = lambda: True
+        shell._instance.open_modern_settings = lambda initial_page=None: calls.append(
+            str(initial_page or ""))
+        shell._instance.shell = SimpleNamespace(
+            open_settings_process=lambda inst: (_ for _ in ()).throw(
+                AssertionError("有已启用插件时不该落到独立子进程")))
+        shell.overlay.show()
+
+        assert shell.open_settings_for(shell.sprite) is True
+        assert calls == [""]
+    finally:
+        _teardown(shell)
+
+
 def test_open_settings_for_without_app_shell_stays_silent(tmp_path):
     """没有 AppShell（测试替身/最小外壳）：返回 False 但不冒泡（不是用户可见故障）。"""
     shell, _made = _make_persistent_shell(tmp_path)

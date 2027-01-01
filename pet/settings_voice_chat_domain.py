@@ -226,10 +226,11 @@ class ServiceStatusBanner(QWidget):
     刷新沿用上一次探测结论，直到新结论回来：外部服务在线时不会每 2 秒闪一次「已停止」。
     """
 
-    def __init__(self, config, *, state_path=None, parent=None):
+    def __init__(self, config, *, state_path=None, parent=None, value_reader=None):
         super().__init__(parent)
         self.setObjectName("voiceChatServiceStatus")
         self._config = config
+        self._value_reader = value_reader
         self._state_path = Path(state_path) if state_path is not None else state_file_path(config)
         self._last_state: dict = {}
         self._last_running: bool | None = None
@@ -260,6 +261,16 @@ class ServiceStatusBanner(QWidget):
 
     # ------------------------------------------------------------ 只读配置
     def _config_value(self, key: str, default: str = "") -> str:
+        reader = getattr(self, "_value_reader", None)
+        if callable(reader):
+            try:
+                live = reader(key)
+                if live is not None:
+                    value = str(live).strip()
+                    if value or key != SERVICE_DIR_KEY:
+                        return value
+            except Exception:  # noqa: BLE001
+                pass
         config = self._config
         raw = config.get(key, default) if config is not None else default
         value = str(raw or "").strip()
@@ -421,8 +432,20 @@ def _build_asr_section(host: QWidget, dialog, claim) -> QWidget | None:
     extra_rows = claim(*ASR_EXTRA_ROW_KEYS)
     if not primary_rows or not is_active(FEATURE_ID):
         return None
+    def _live_asr_value(key: str):
+        mapping = {
+            "voice_chat_asr_backend": lambda: page.asr_backend_select.currentData(),
+            "voice_chat_asr_url": lambda: page.asr_url_edit.text(),
+            "voice_chat_asr_service_dir": lambda: page.asr_service_dir_edit.text(),
+            "voice_chat_asr_model_dir": lambda: page.asr_model_dir_edit.text(),
+            "voice_chat_asr_device": lambda: page.asr_device_select.currentData(),
+            "voice_chat_asr_language": lambda: page.asr_language_select.currentData(),
+        }
+        getter = mapping.get(key)
+        return getter() if getter is not None else None
+
     section = SettingsSection("语音识别", primary_rows, host)
-    banner = LocalAsrStatusBanner(dialog.config, parent=section)
+    banner = LocalAsrStatusBanner(dialog.config, parent=section, value_reader=_live_asr_value)
     _mount_banner(section, banner)
     component = VoiceComponentStatus(dialog.config, "asr", parent=section)
     _mount_after_banner(section, component)
@@ -442,6 +465,7 @@ def _build_asr_section(host: QWidget, dialog, claim) -> QWidget | None:
         local = str(backend or "").strip().lower() != "doubao_cloud"
         if local:
             was_visible = banner.isVisible()
+            banner._last_status = None
             banner.setVisible(True)
             if was_visible:
                 banner.refresh()
@@ -478,8 +502,17 @@ def _build_tts_section(host: QWidget, dialog, claim) -> QWidget | None:
     extra_rows = claim(*TTS_EXTRA_ROW_KEYS)
     if not primary_rows:
         return None
+    def _live_tts_value(key: str):
+        mapping = {
+            "voice_chat_tts_backend": lambda: page.tts_backend_select.currentData(),
+            "voice_chat_tts_url": lambda: page.tts_url_edit.text(),
+            "voice_chat_tts_service_dir": lambda: page.tts_service_dir_edit.text(),
+        }
+        getter = mapping.get(key)
+        return getter() if getter is not None else None
+
     section = SettingsSection("语音合成", primary_rows, host)
-    banner = ServiceStatusBanner(dialog.config, parent=section)
+    banner = ServiceStatusBanner(dialog.config, parent=section, value_reader=_live_tts_value)
     _mount_banner(section, banner)
     component = VoiceComponentStatus(dialog.config, "tts", parent=section)
     _mount_after_banner(section, component)

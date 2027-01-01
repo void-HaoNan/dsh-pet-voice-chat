@@ -134,12 +134,13 @@ class PluginUpdatePanel(QWidget):
     plugins_changed = Signal()
 
     def __init__(self, config, *, plugin_host=None, manager=None, fetcher=None,
-                 parent=None):
+                 before_check=None, parent=None):
         super().__init__(parent)
         self.config = config
         self.plugin_host = plugin_host
         self._injected_manager = manager
         self._fetcher = fetcher
+        self._before_check = before_check
         self._channels_busy = False
         self._channel_action_busy = False
         self._status = None
@@ -244,6 +245,13 @@ class PluginUpdatePanel(QWidget):
     def check_plugin_updates(self) -> None:
         if self._channels_busy or self._channel_action_busy:
             return
+        if callable(self._before_check):
+            try:
+                if self._before_check() is False:
+                    return
+            except Exception as exc:  # noqa: BLE001
+                self._on_finished(exc)
+                return
         self._set_channels_busy(True, "正在检查插件更新…")
         try:
             manager = self.update_manager()
@@ -475,7 +483,9 @@ class PluginUpdatesDialog(QDialog):
         self._auto_update_item = (
             dict(auto_update_item) if isinstance(auto_update_item, Mapping) else None)
         self._auto_update_started = False
+        self._saved_index_url = ""
         self.index_edit = None
+        self.browse_index_button = None
         self.index_status_label = None
         self.close_button = None
         self.index_section = None
@@ -507,9 +517,13 @@ class PluginUpdatesDialog(QDialog):
         intro.setWordWrap(True)
         layout.addWidget(intro)
 
-        self.index_edit = QLineEdit(self)
+        index_control = QWidget(self)
+        index_layout = QHBoxLayout(index_control)
+        index_layout.setContentsMargins(0, 0, 0, 0)
+        index_layout.setSpacing(6)
+        self.index_edit = QLineEdit(index_control)
         self.index_edit.setObjectName("pluginUpdateIndexEdit")
-        self.index_edit.setPlaceholderText("https://…/plugin-index.json")
+        self.index_edit.setPlaceholderText("https://…/plugin-index.json 或选择本机索引文件")
         self.index_edit.setClearButtonEnabled(True)
         raw_index = ""
         try:
@@ -518,11 +532,21 @@ class PluginUpdatesDialog(QDialog):
                     self.config.get("plugin_update_index_url", "") or "").strip()
         except Exception:  # noqa: BLE001
             raw_index = ""
+        self._saved_index_url = raw_index
         self.index_edit.setText(raw_index)
         self.index_edit.editingFinished.connect(self._save_index_url)
+        index_layout.addWidget(self.index_edit, 1)
+        self.browse_index_button = QPushButton("浏览…", index_control)
+        self.browse_index_button.setObjectName("pluginUpdateIndexBrowse")
+        self.browse_index_button.setAutoDefault(False)
+        self.browse_index_button.setDefault(False)
+        self.browse_index_button.setToolTip("选择本机插件更新索引 JSON 文件")
+        self.browse_index_button.clicked.connect(
+            lambda _checked=False: self._browse_index_file())
+        index_layout.addWidget(self.browse_index_button, 0)
         index_row = SettingRow(
             "plugin_update_index_url", "插件更新索引地址", _INDEX_HINT,
-            self.index_edit, self)
+            index_control, self)
         self.index_section = SettingsSection("更新源", [index_row], self)
         layout.addWidget(self.index_section)
         self.index_status_label = QLabel("", self)
@@ -533,16 +557,42 @@ class PluginUpdatesDialog(QDialog):
 
         self.panel = PluginUpdatePanel(
             self.config, plugin_host=self.plugin_host, manager=manager,
-            fetcher=plugin_fetcher, parent=self)
+            fetcher=plugin_fetcher, before_check=self._flush_index_url,
+            parent=self)
         layout.addWidget(self.panel)
         layout.addStretch(1)
 
-    def _set_index_status(self, text: str) -> None:
-        self.index_status_label.setText(str(text or ""))
-        self.index_status_label.setVisible(bool(text))
+    def _set_index_status(self, text: str, *, tone: str = "") -> None:
+        clean = str(text or "")
+        self.index_status_label.setText(clean)
+        self.index_status_label.setProperty("tone", str(tone or ""))
+        self.index_status_label.style().unpolish(self.index_status_label)
+        self.index_status_label.style().polish(self.index_status_label)
+        self.index_status_label.setVisible(bool(clean))
+
+    def _browse_index_file(self) -> bool:
+        selected, _filter = QFileDialog.getOpenFileName(
+            self, "选择本地插件更新索引", "", "插件索引 (*.json);;所有文件 (*)")
+        path = str(selected or "").strip()
+        if not path:
+            return False
+        self.index_edit.setText(path)
+        return self._save_index_url()
+
+    def _flush_index_url(self) -> bool:
+        if self.index_edit is None or not shiboken6.isValid(self.index_edit):
+            return True
+        current = self.index_edit.text().strip()
+        if current == self._saved_index_url:
+            return True
+        return self._save_index_url()
 
     def _save_index_url(self) -> bool:
         text = self.index_edit.text().strip()
+        if text.lower().startswith("http://"):
+            self._set_index_status(
+                "远程更新源必须使用 https:// 地址，或选择本机索引文件。", tone="error")
+            return False
         saved = False
         try:
             if self.config is not None:
@@ -556,10 +606,11 @@ class PluginUpdatesDialog(QDialog):
             log.debug("保存插件更新索引地址失败", exc_info=True)
             saved = False
         if saved:
-            self._set_index_status("已保存更新源。")
+            self._saved_index_url = text
+            self._set_index_status("已保存更新源。", tone="ok")
             self.changed.emit()
             return True
-        self._set_index_status("保存更新源失败。")
+        self._set_index_status("保存更新源失败。", tone="error")
         return False
 
     def _on_panel_event(self, _result=None) -> None:
@@ -577,6 +628,14 @@ class PluginUpdatesDialog(QDialog):
         if self._auto_update_item is not None and not self._auto_update_started:
             self._auto_update_started = True
             QTimer.singleShot(0, self._run_auto_update)
+
+    def closeEvent(self, event):  # noqa: N802 - Qt API
+        self._flush_index_url()
+        super().closeEvent(event)
+
+    def done(self, result):  # noqa: N802 - Qt API
+        self._flush_index_url()
+        super().done(result)
 
 
 __all__ = [

@@ -868,6 +868,11 @@ class ScreenResultPanel(QFrame):
         if self._last_programmatic_size is not None and event.size() == self._last_programmatic_size:
             return
         self._user_size = event.size()
+        # 用户通过右下角缩放柄拉大窗口后，解除文本槽的固定高度上限，让长正文随窗口展开
+        for view in (self._primary_view, self._secondary_view):
+            if view.maximumHeight() < 16777215:
+                view.setMinimumHeight(min(view.minimumHeight(), 60))
+                view.setMaximumHeight(16777215)
 
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt 命名)
         # 面板本体（标题栏/留白）上的按下 = 拖动起点；子控件（按钮/文本槽/grip）

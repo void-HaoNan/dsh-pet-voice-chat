@@ -524,8 +524,11 @@ class ScreenAskDialog(QFrame):
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 (Qt 命名)
-        # 本窗是普通焦点窗（要打字），Esc 直接关；输入框里的 Esc 留给输入框自己。
-        if event.key() == Qt.Key.Key_Escape and not self._input.hasFocus():
+        if event.key() == Qt.Key.Key_Escape:
+            if self._input.hasFocus() and self._input.text():
+                self._input.clear()
+                event.accept()
+                return
             self.close()
             event.accept()
             return

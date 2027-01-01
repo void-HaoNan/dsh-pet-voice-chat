@@ -610,6 +610,10 @@ class SpriteMenuFacade:
             self._shell.exit_pet(sprite)
 
     def close(self) -> None:
+        requester = getattr(self._shell, "_request_app_quit", None)
+        if callable(requester):
+            requester()
+            return
         self._shell.app.quit()
 
     def request_quit(self) -> None:  # add_quit 的调用面

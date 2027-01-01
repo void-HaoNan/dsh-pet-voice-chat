@@ -8,13 +8,17 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
+import shiboken6
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
+    QApplication,
     QDialog,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -141,12 +145,16 @@ class PluginSettingsDialog(QDialog):
         self._last_activation_result: dict[str, Any] = {"ok": False, "message": ""}
         self.runtime_summary = None
         self.source_summary_label = None
+        self.metrics_summary_label = None
         self.diagnostic_summary_label = None
         self._last_diagnostic_key = ""
         self.title_label = None
         self.signature_badge = None
         self.state_badge = None
+        self.restart_button = None
         self.close_button = None
+        self.uninstall_button = None
+        self._uninstalled = False
         self.license_card = None
         self.license_badge = None
         self.license_detail = None
@@ -157,6 +165,7 @@ class PluginSettingsDialog(QDialog):
         self.body = None
         self.rows: dict[str, SettingRow] = {}
         self._field_entries: list[dict[str, Any]] = []
+        self._sections: list[dict[str, Any]] = []
         self._build_ui()
         self._populate_license_card()
         self._build_fields()
@@ -239,7 +248,7 @@ class PluginSettingsDialog(QDialog):
             values = getter()
         except Exception as exc:  # noqa: BLE001
             log.exception("读取插件设置值失败：%s", getattr(domain, "id", ""))
-            self._show_message(f"读取插件设置失败：{exc}")
+            self._show_message(f"读取插件设置失败：{exc}", tone="error")
             return {}
         return dict(values) if isinstance(values, Mapping) else {}
 
@@ -320,6 +329,15 @@ class PluginSettingsDialog(QDialog):
         head_text.addLayout(title_row)
         header.addLayout(head_text, 1)
 
+        self.restart_button = QPushButton("重启插件", self)
+        self.restart_button.setObjectName("pluginSettingsRestartButton")
+        self.restart_button.setAutoDefault(False)
+        self.restart_button.setDefault(False)
+        self.restart_button.setToolTip("重新加载插件运行态（已保存的设置会保留）")
+        self.restart_button.clicked.connect(lambda _checked=False: self._restart_plugin())
+        header.addWidget(self.restart_button, 0, Qt.AlignmentFlag.AlignTop)
+        self._sync_restart_button()
+
         self.close_button = QPushButton("关闭", self)
         self.close_button.setObjectName("pluginSettingsClose")
         self.close_button.setAutoDefault(False)
@@ -336,11 +354,17 @@ class PluginSettingsDialog(QDialog):
         self.source_summary_label = QLabel("", self.runtime_summary)
         self.source_summary_label.setObjectName("pluginSourceStatusSummary")
         self.source_summary_label.setWordWrap(True)
+        self.metrics_summary_label = QLabel("", self.runtime_summary)
+        self.metrics_summary_label.setObjectName("pluginLiveMetricsSummary")
+        self.metrics_summary_label.setProperty("hintStyle", True)
+        self.metrics_summary_label.setWordWrap(True)
+        self.metrics_summary_label.hide()
         self.diagnostic_summary_label = QLabel("", self.runtime_summary)
         self.diagnostic_summary_label.setObjectName("pluginLatestDiagnostic")
         self.diagnostic_summary_label.setProperty("hintStyle", True)
         self.diagnostic_summary_label.setWordWrap(True)
         summary_layout.addWidget(self.source_summary_label)
+        summary_layout.addWidget(self.metrics_summary_label)
         summary_layout.addWidget(self.diagnostic_summary_label)
         self.runtime_summary.hide()
         layout.addWidget(self.runtime_summary)
@@ -369,9 +393,23 @@ class PluginSettingsDialog(QDialog):
         self.message_label.setWordWrap(True)
         self.message_label.hide()
         layout.addWidget(self.message_label)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(8)
         hint = QLabel("所有修改即时保存", self)
         hint.setObjectName("settingHint")
-        layout.addWidget(hint)
+        footer.addWidget(hint)
+        footer.addStretch(1)
+        self.uninstall_button = QPushButton("卸载插件…", self)
+        self.uninstall_button.setObjectName("pluginUninstallButton")
+        self.uninstall_button.setAutoDefault(False)
+        self.uninstall_button.setDefault(False)
+        self.uninstall_button.setToolTip("停用并删除插件程序文件（会保留插件设置与许可数据）")
+        self.uninstall_button.clicked.connect(lambda _checked=False: self._uninstall_plugin())
+        self.uninstall_button.setVisible(
+            callable(getattr(self.plugin_host, "uninstall_plugin", None)))
+        footer.addWidget(self.uninstall_button)
+        layout.addLayout(footer)
 
     @staticmethod
     def _clear_layout(layout) -> None:
@@ -474,6 +512,7 @@ class PluginSettingsDialog(QDialog):
                     section = SettingsSection(
                         group["title"] or domain_title, rows, self.body)
                     self._body_layout.addWidget(section)
+                    self._sections.append({"section": section, "rows": rows})
                 rendered_any = True
             elif callable(builder):
                 rendered_any = True
@@ -489,10 +528,15 @@ class PluginSettingsDialog(QDialog):
             if not enabled or state == "disabled":
                 self._add_body_hint(
                     "请先启用插件后再配置直播参数（或在插件卡片上启用插件）")
+            elif state == "stopped" and self.license is None:
+                self._add_body_hint(
+                    "插件已启用，但当前独立设置窗口尚未加载插件运行态。"
+                    "关闭并重新打开「桌宠设置」（或重启桌宠）后即可配置插件选项与许可。")
             elif self.license is None:
                 self._add_body_hint("此插件没有可配置的设置项。")
             elif self._action_domain() is None:
                 self._add_body_hint("启用插件功能后可开始试用并配置设置。")
+        self._sync_field_visibility()
         self._body_layout.addStretch(1)
 
     def _add_body_hint(self, text: str) -> None:
@@ -548,6 +592,8 @@ class PluginSettingsDialog(QDialog):
         rkey = row_key(self.plugin_id, domain_index, key)
         initial = values.get(key, field.get("default"))
         status_label = None
+        action_button = None
+        line_edit = None
         if field_type == "bool":
             control = ToggleSwitch(self.body)
             control.setChecked(bool(initial))
@@ -570,15 +616,50 @@ class PluginSettingsDialog(QDialog):
                     k, c.currentData(), d, st, lambda value: self._revert_select(c, value))
             )
         elif field_type == "text":
-            control = QLineEdit(self.body)
-            control.setText("" if initial is None else str(initial))
-            control.setClearButtonEnabled(True)
-            state = {"value": control.text(), "reverting": False}
-            control.editingFinished.connect(
-                lambda k=key, d=domain, st=state, c=control:
-                self._commit_field(
-                    k, c.text(), d, st, lambda value: c.setText(str(value or "")))
-            )
+            path_kind = str(field.get("path_kind") or "").strip().lower()
+            placeholder = str(field.get("placeholder") or "").strip()
+            if path_kind in ("file", "dir"):
+                control = QWidget(self.body)
+                h = QHBoxLayout(control)
+                h.setContentsMargins(0, 0, 0, 0)
+                h.setSpacing(6)
+                line_edit = QLineEdit(control)
+                line_edit.setText("" if initial is None else str(initial))
+                line_edit.setClearButtonEnabled(True)
+                if placeholder:
+                    line_edit.setPlaceholderText(placeholder)
+                browse_btn = QPushButton("浏览…", control)
+                browse_btn.setObjectName(f"pluginPathBrowse_{self.plugin_id}_{key}")
+                browse_btn.setAutoDefault(False)
+                browse_btn.setDefault(False)
+                h.addWidget(line_edit, 1)
+                h.addWidget(browse_btn, 0)
+                state = {"value": line_edit.text(), "reverting": False}
+                line_edit.editingFinished.connect(
+                    lambda k=key, d=domain, st=state, c=line_edit:
+                    self._commit_field(
+                        k, c.text(), d, st, lambda value: c.setText(str(value or "")),
+                        line_edit=c)
+                )
+                browse_btn.clicked.connect(
+                    lambda _checked=False, k=key, d=domain, st=state, c=line_edit,
+                    pk=path_kind, lbl=field["label"]:
+                    self._browse_path_field(k, d, st, c, pk, lbl)
+                )
+            else:
+                line_edit = QLineEdit(self.body)
+                line_edit.setText("" if initial is None else str(initial))
+                line_edit.setClearButtonEnabled(True)
+                if placeholder:
+                    line_edit.setPlaceholderText(placeholder)
+                control = line_edit
+                state = {"value": line_edit.text(), "reverting": False}
+                line_edit.editingFinished.connect(
+                    lambda k=key, d=domain, st=state, c=line_edit:
+                    self._commit_field(
+                        k, c.text(), d, st, lambda value: c.setText(str(value or "")),
+                        line_edit=c)
+                )
         elif field_type == "int":
             control = BrowserSpinBox(self.body)
             control.setRange(int(field["min"]), int(field["max"]))
@@ -602,32 +683,111 @@ class PluginSettingsDialog(QDialog):
             layout = QHBoxLayout(control)
             layout.setContentsMargins(0, 0, 0, 0)
             layout.setSpacing(8)
-            button = QPushButton(field["button_text"], control)
-            button.setObjectName(f"pluginActionButton_{self.plugin_id}_{key}")
-            button.setAutoDefault(False)
-            button.setDefault(False)
+            action_button = QPushButton(field["button_text"], control)
+            action_button.setObjectName(f"pluginActionButton_{self.plugin_id}_{key}")
+            action_button.setAutoDefault(False)
+            action_button.setDefault(False)
             status_label = QLabel(str(statuses.get(key, "")), control)
             status_label.setObjectName(f"pluginActionStatus_{self.plugin_id}_{key}")
+            status_label.setProperty("pluginActionRowStatus", True)
             status_label.setWordWrap(True)
-            layout.addWidget(button, 0)
+            layout.addWidget(action_button, 0)
             layout.addWidget(status_label, 1)
             if callable(getattr(domain, "run_action", None)):
-                button.clicked.connect(
+                action_button.clicked.connect(
                     lambda _checked=False, d=domain, k=key: self._trigger_action(d, k))
             else:
-                button.setEnabled(False)
-                button.setToolTip(UNSUPPORTED_ACTION_MESSAGE)
+                action_button.setEnabled(False)
+                action_button.setToolTip(UNSUPPORTED_ACTION_MESSAGE)
             state = {"value": None, "reverting": False}
         row = SettingRow(
             rkey, field["label"], field["hint"], control, self.body,
             stacked=(field_type == "action"),
         )
         self.rows[rkey] = row
-        self._field_entries.append({
+        entry = {
             "domain": domain, "field": field, "control": control,
-            "state": state, "rkey": rkey, "status_label": status_label,
-        })
+            "line_edit": line_edit, "action_button": action_button,
+            "row": row, "state": state, "rkey": rkey, "status_label": status_label,
+        }
+        self._field_entries.append(entry)
+        if field_type == "action":
+            self._apply_action_status_ui(entry, str(statuses.get(key, "")))
         return row
+
+    def _browse_path_field(self, field_key: str, domain, state: dict,
+                           edit: QLineEdit, path_kind: str, label: str) -> None:
+        current = edit.text().strip()
+        if path_kind == "dir":
+            selected = QFileDialog.getExistingDirectory(self, f"选择 {label}", current)
+        else:
+            selected, _flt = QFileDialog.getOpenFileName(
+                self, f"选择 {label}", current, "可执行文件 (*.exe);;所有文件 (*)")
+        chosen = str(selected or "").strip()
+        if not chosen:
+            return
+        edit.setText(chosen)
+        self._commit_field(
+            field_key, chosen, domain, state,
+            lambda value: edit.setText(str(value or "")),
+            line_edit=edit,
+        )
+
+    @staticmethod
+    def _action_status_tone(text: str) -> str:
+        clean = str(text or "").strip()
+        if not clean:
+            return "muted"
+        if clean.startswith("正在"):
+            return "busy"
+        if any(m in clean for m in ("失败", "错误", "无效", "未安装", "未就绪", "未选择", "不能为空", "不正确")):
+            return "error"
+        if any(m in clean for m in ("已保存", "成功", "完成", "已启动", "已清除", "已停止", "已就绪")):
+            return "ok"
+        return "muted"
+
+    def _apply_action_status_ui(self, entry: dict[str, Any], text: str) -> None:
+        label = entry.get("status_label")
+        button = entry.get("action_button")
+        clean = str(text or "")
+        tone = self._action_status_tone(clean)
+        if label is not None and shiboken6.isValid(label):
+            if label.text() != clean:
+                label.setText(clean)
+            if label.property("tone") != tone:
+                label.setProperty("tone", tone)
+                self._repolish(label)
+        if button is not None and shiboken6.isValid(button):
+            can_run = callable(getattr(entry.get("domain"), "run_action", None))
+            button.setEnabled(can_run and tone != "busy")
+
+    def _sync_field_visibility(self) -> None:
+        values_by_domain: dict[int, dict[str, Any]] = {}
+        for entry in self._field_entries:
+            if entry["field"].get("type") == "action":
+                continue
+            dkey = id(entry["domain"])
+            values_by_domain.setdefault(dkey, {})[entry["field"]["key"]] = entry["state"]["value"]
+        for entry in self._field_entries:
+            visible_when = entry["field"].get("visible_when")
+            row = entry.get("row")
+            if not visible_when or row is None or not shiboken6.isValid(row):
+                continue
+            current_values = values_by_domain.get(id(entry["domain"]), {})
+            visible = all(
+                current_values.get(dep_key) in allowed
+                for dep_key, allowed in visible_when.items()
+            )
+            row.setVisible(visible)
+        for item in self._sections:
+            section = item.get("section")
+            rows = item.get("rows") or ()
+            if section is None or not shiboken6.isValid(section):
+                continue
+            any_visible = any(
+                shiboken6.isValid(r) and not r.isHidden() for r in rows
+            )
+            section.setVisible(any_visible)
 
     @staticmethod
     def _revert_select(control: ModernSelect, value) -> None:
@@ -643,7 +803,7 @@ class PluginSettingsDialog(QDialog):
     # ------------------------------------------------------------ 写盘与刷新
 
     def _commit_field(self, field_key: str, new_value, domain, state: dict,
-                      revert_fn) -> bool:
+                      revert_fn, *, line_edit: QLineEdit | None = None) -> bool:
         if state["reverting"]:
             return False
         if new_value == state["value"]:
@@ -651,6 +811,7 @@ class PluginSettingsDialog(QDialog):
         apply_fn = getattr(domain, "apply", None)
         ok = True
         message = ""
+        result = None
         if not callable(apply_fn):
             ok = False
             message = "插件未提供保存实现"
@@ -665,8 +826,30 @@ class PluginSettingsDialog(QDialog):
                 ok = False
                 message = _friendly_error(exc)
         if ok:
-            state["value"] = new_value
-            self._show_message("")
+            final_value = new_value
+            normalized = False
+            if (
+                line_edit is not None
+                and isinstance(result, Mapping)
+                and field_key in result
+                and isinstance(new_value, str)
+            ):
+                returned = str(result.get(field_key) or "")
+                if returned != new_value:
+                    final_value = returned
+                    normalized = True
+                    if shiboken6.isValid(line_edit):
+                        line_edit.blockSignals(True)
+                        try:
+                            line_edit.setText(returned)
+                        finally:
+                            line_edit.blockSignals(False)
+            state["value"] = final_value
+            self._sync_field_visibility()
+            if normalized and final_value:
+                self._show_message(f"已自动提取并保存：{final_value}", tone="ok")
+            else:
+                self._show_message("")
             return True
         state["reverting"] = True
         try:
@@ -675,7 +858,7 @@ class PluginSettingsDialog(QDialog):
             log.debug("回滚插件字段控件失败", exc_info=True)
         finally:
             state["reverting"] = False
-        self._show_message(f"保存失败：{message}")
+        self._show_message(f"保存失败：{message}", tone="error")
         return False
 
     def _reload_values(self) -> None:
@@ -692,9 +875,8 @@ class PluginSettingsDialog(QDialog):
             state = entry["state"]
             key = entry["field"]["key"]
             if field_type == "action":
-                label = entry.get("status_label")
-                if label is not None:
-                    label.setText(str(statuses_cache[cache_key].get(key, "")))
+                self._apply_action_status_ui(
+                    entry, str(statuses_cache[cache_key].get(key, "")))
                 continue
             values = values_cache[cache_key]
             latest = values.get(key, entry["field"].get("default"))
@@ -716,12 +898,13 @@ class PluginSettingsDialog(QDialog):
                     control.blockSignals(False)
                 state["value"] = control.currentData()
             elif field_type == "text":
-                control.blockSignals(True)
+                edit = entry.get("line_edit") or control
+                edit.blockSignals(True)
                 try:
-                    control.setText("" if latest is None else str(latest))
+                    edit.setText("" if latest is None else str(latest))
                 finally:
-                    control.blockSignals(False)
-                state["value"] = control.text()
+                    edit.blockSignals(False)
+                state["value"] = edit.text()
             elif field_type == "int":
                 try:
                     number = int(latest)
@@ -735,16 +918,69 @@ class PluginSettingsDialog(QDialog):
                 finally:
                     control.blockSignals(False)
                 state["value"] = int(control.value())
+        self._sync_field_visibility()
 
-    def _show_message(self, text: str) -> None:
+    def _show_message(self, text: str, *, tone: str = "") -> None:
         if self.message_label is None:
             return
         clean = str(text or "")
+        if not clean:
+            self.message_label.setText("")
+            self.message_label.setProperty("tone", "")
+            self.message_label.hide()
+            return
+        resolved_tone = str(tone or "").strip().lower()
+        if not resolved_tone:
+            if any(marker in clean for marker in ("失败", "无效", "错误", "不支持", "拒绝", "无法")):
+                resolved_tone = "error"
+            else:
+                resolved_tone = "ok"
         self.message_label.setText(clean)
-        self.message_label.setVisible(bool(clean))
+        self.message_label.setProperty("tone", resolved_tone)
+        self._repolish(self.message_label)
+        self.message_label.show()
+
+    def _sync_restart_button(self) -> None:
+        if self.restart_button is None:
+            return
+        can_restart = (
+            not self.standalone
+            and bool(self.status.get("enabled"))
+            and callable(getattr(self.plugin_host, "restart_plugin", None))
+        )
+        self.restart_button.setVisible(can_restart)
+
+    def _rebuild_fields(self) -> None:
+        self.rows.clear()
+        self._field_entries.clear()
+        self._sections.clear()
+        self._clear_layout(self._body_layout)
+        self._build_fields()
+
+    @staticmethod
+    def _format_metrics_summary(runtime: Any) -> str:
+        if not isinstance(runtime, Mapping):
+            return ""
+        metrics = runtime.get("metrics")
+        if not isinstance(metrics, Mapping):
+            return ""
+        counters = metrics.get("counters")
+        if not isinstance(counters, Mapping):
+            return ""
+        received = int(counters.get("received") or counters.get("events_received") or 0)
+        submitted = int(counters.get("proposals_submitted") or 0)
+        dropped = int(counters.get("dropped_total") or 0)
+        if dropped <= 0:
+            dropped = sum(
+                int(v or 0) for k, v in counters.items()
+                if str(k).startswith("drop_") and isinstance(v, (int, float))
+            )
+        if received <= 0 and submitted <= 0 and dropped <= 0:
+            return ""
+        return f"本场弹幕：收到 {received} 条 · 回复 {submitted} 次 · 过滤 {dropped} 条"
 
     def _refresh_runtime_summary(self) -> None:
-        """顶部运行摘要：直播连接状态 + 最新一条不重复诊断。"""
+        """顶部运行摘要：直播连接状态 + 本场统计 + 最新一条不重复诊断。"""
         if self.runtime_summary is None:
             return
         view = source_status_view(self.status, self.runtime)
@@ -759,6 +995,14 @@ class PluginSettingsDialog(QDialog):
         else:
             self.source_summary_label.setText("")
             self.source_summary_label.hide()
+        metrics_text = self._format_metrics_summary(self.runtime)
+        if self.metrics_summary_label is not None:
+            if metrics_text:
+                self.metrics_summary_label.setText(metrics_text)
+                self.metrics_summary_label.show()
+            else:
+                self.metrics_summary_label.setText("")
+                self.metrics_summary_label.hide()
         diag_text = ""
         diagnostics = self.status.get("diagnostics")
         if isinstance(diagnostics, list):
@@ -782,23 +1026,19 @@ class PluginSettingsDialog(QDialog):
             self.diagnostic_summary_label.hide()
         self._last_diagnostic_key = diag_text
         self.runtime_summary.setVisible(
-            (view is not None) or bool(diag_text))
+            (view is not None) or bool(metrics_text) or bool(diag_text))
 
     def _reload_action_statuses(self) -> None:
         statuses_cache: dict[int, dict[str, str]] = {}
         for entry in self._field_entries:
             if entry["field"].get("type") != "action":
                 continue
-            label = entry.get("status_label")
-            if label is None:
-                continue
             domain = entry["domain"]
             cache_key = id(domain)
             if cache_key not in statuses_cache:
                 statuses_cache[cache_key] = self._read_action_status(domain)
             text = str(statuses_cache[cache_key].get(entry["field"]["key"], ""))
-            if label.text() != text:
-                label.setText(text)
+            self._apply_action_status_ui(entry, text)
 
     def _poll_status(self) -> None:
         """可见期间周期刷新动作状态与运行摘要（不重建控件，避免打断输入）。"""
@@ -847,16 +1087,88 @@ class PluginSettingsDialog(QDialog):
             self.state_badge.setProperty("tone", state_tone)
             self.state_badge.setToolTip(plugin_state_tooltip(self.status))
             self._repolish(self.state_badge)
+        self._sync_restart_button()
 
     # ------------------------------------------------------------ 交互
+
+    def _restart_plugin(self) -> bool:
+        restart_fn = getattr(self.plugin_host, "restart_plugin", None)
+        if not callable(restart_fn):
+            self._show_message("当前环境不支持直接重启插件。", tone="error")
+            return False
+        self._flush_pending_text_fields()
+        if self.restart_button is not None:
+            self.restart_button.setEnabled(False)
+        try:
+            restart_fn(self.plugin_id)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("弹窗内重启插件失败：%s", self.plugin_id)
+            self._show_message(_friendly_error(exc), tone="error")
+            return False
+        finally:
+            if self.restart_button is not None and shiboken6.isValid(self.restart_button):
+                self.restart_button.setEnabled(True)
+        self.domains = self._collect_domains()
+        latest_status = self._read_status()
+        if latest_status:
+            self.status = latest_status
+        self.runtime = self._read_runtime()
+        self.license = license_view(self._manifest_license(), self.runtime)
+        self._rebuild_fields()
+        self.refresh_state()
+        if str(self.status.get("state") or "").strip().lower() == "fault":
+            reason = str(self.status.get("error") or "").strip()
+            self._show_message(
+                f"插件重启失败：{reason}" if reason else "插件重启失败，请查看诊断信息。",
+                tone="error",
+            )
+            return False
+        self._show_message("插件已重启。", tone="ok")
+        return True
+
+    def _confirm_uninstall(self) -> bool:
+        name = self._plugin_name()
+        reply = QMessageBox.question(
+            self,
+            f"卸载插件 · {name}",
+            f"确定卸载插件「{name}」吗？\n\n"
+            "卸载后会立即停用并删除插件程序文件，但会保留你的插件设置与许可信息。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return reply == QMessageBox.StandardButton.Yes
+
+    def _uninstall_plugin(self) -> bool:
+        uninstall_fn = getattr(self.plugin_host, "uninstall_plugin", None)
+        if not callable(uninstall_fn):
+            self._show_message("当前环境不支持卸载插件。", tone="error")
+            return False
+        if not self._confirm_uninstall():
+            return False
+        try:
+            result = uninstall_fn(self.plugin_id, keep_data=True)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("卸载插件失败：%s", self.plugin_id)
+            self._show_message(_friendly_error(exc), tone="error")
+            return False
+        if isinstance(result, Mapping) and result.get("ok") is False:
+            self._show_message(
+                str(result.get("message") or "卸载插件失败。"), tone="error")
+            return False
+        self._uninstalled = True
+        self.accept()
+        return True
 
     def _start_trial(self) -> None:
         domain = self._action_domain()
         if domain is None:
-            self._show_message(UNSUPPORTED_ACTION_MESSAGE)
+            self._show_message(UNSUPPORTED_ACTION_MESSAGE, tone="error")
             return
         result = call_run_action(domain, "start_trial", parent=self)
-        self._show_message(str(result.get("message") or ""))
+        self._show_message(
+            str(result.get("message") or ""),
+            tone="ok" if result.get("ok") else "error",
+        )
         self._reload_values()
         self.refresh_state()
 
@@ -872,17 +1184,23 @@ class PluginSettingsDialog(QDialog):
     def _open_activation(self) -> None:
         activation = PluginActivationDialog(
             self, self._plugin_name(), self.license or {}, self._submit_activation)
-        if activation.exec() == QDialog.DialogCode.Accepted:
-            self._reload_values()
-            self.refresh_state()
-            self._show_message(str(self._last_activation_result.get("message") or ""))
+        try:
+            if activation.exec() == QDialog.DialogCode.Accepted:
+                self._reload_values()
+                self.refresh_state()
+                self._show_message(
+                    str(self._last_activation_result.get("message") or ""),
+                    tone="ok",
+                )
+        finally:
+            activation.deleteLater()
 
     def _trigger_action(self, domain, key: str) -> None:
         result = call_run_action(domain, key, parent=self)
         message = str(result.get("message") or "")
         if not result.get("ok") and not message:
             message = "操作失败。"
-        self._show_message(message)
+        self._show_message(message, tone="ok" if result.get("ok") else "error")
         self._reload_values()
         self.refresh_state()
 
@@ -933,12 +1251,35 @@ class PluginSettingsDialog(QDialog):
         self._poll_timer.stop()
         super().hideEvent(event)
 
+    def _flush_pending_text_fields(self) -> None:
+        """关窗前把仍持有焦点的文本输入框提交给插件，避免点 X/Esc 时静默丢输入。"""
+        if self._uninstalled:
+            return
+        for entry in self._field_entries:
+            field = entry.get("field") or {}
+            if field.get("type") != "text":
+                continue
+            control = entry.get("line_edit") or entry.get("control")
+            state = entry.get("state")
+            domain = entry.get("domain")
+            if not isinstance(control, QLineEdit) or not shiboken6.isValid(control):
+                continue
+            current = control.text()
+            if state is not None and current != state.get("value"):
+                self._commit_field(
+                    field["key"], current, domain, state,
+                    lambda value, c=control: c.setText(str(value or "")),
+                    line_edit=control,
+                )
+
     def closeEvent(self, event):  # noqa: N802 - Qt API
+        self._flush_pending_text_fields()
         self._timer.stop()
         self._poll_timer.stop()
         super().closeEvent(event)
 
     def done(self, result):  # noqa: N802 - Qt API
+        self._flush_pending_text_fields()
         self._timer.stop()
         self._poll_timer.stop()
         super().done(result)
@@ -963,6 +1304,7 @@ class PluginActivationDialog(QDialog):
         self.resize(520, 220)
         self.setMinimumWidth(460)
         self.input = None
+        self.paste_button = None
         self.error_label = None
         self.confirm_button = None
         self.cancel_button = None
@@ -986,13 +1328,24 @@ class PluginActivationDialog(QDialog):
             extra.setObjectName("settingHint")
             extra.setWordWrap(True)
             layout.addWidget(extra)
+        input_row = QHBoxLayout()
+        input_row.setContentsMargins(0, 0, 0, 0)
+        input_row.setSpacing(6)
         self.input = QLineEdit(self)
         self.input.setObjectName("pluginActivationInput")
         self.input.setPlaceholderText("DSHL1.…")
         self.input.setClearButtonEnabled(True)
         self.input.textChanged.connect(self._on_text_changed)
         self.input.returnPressed.connect(self._on_return_pressed)
-        layout.addWidget(self.input)
+        input_row.addWidget(self.input, 1)
+        self.paste_button = QPushButton("粘贴", self)
+        self.paste_button.setObjectName("pluginActivationPaste")
+        self.paste_button.setAutoDefault(False)
+        self.paste_button.setDefault(False)
+        self.paste_button.setToolTip("从剪贴板粘贴激活码并自动去除换行与首尾空白")
+        self.paste_button.clicked.connect(lambda _checked=False: self._paste_code())
+        input_row.addWidget(self.paste_button, 0)
+        layout.addLayout(input_row)
         self.error_label = QLabel("", self)
         self.error_label.setObjectName("pluginActivationError")
         self.error_label.setWordWrap(True)
@@ -1016,6 +1369,16 @@ class PluginActivationDialog(QDialog):
         buttons.addWidget(self.confirm_button)
         layout.addLayout(buttons)
 
+    def _paste_code(self) -> None:
+        clipboard = QApplication.clipboard()
+        raw = clipboard.text() if clipboard is not None else ""
+        cleaned = "".join(str(raw or "").split())
+        if not cleaned:
+            self._show_error("剪贴板中没有激活码文本")
+            return
+        self.input.setText(cleaned)
+        self.input.setFocus()
+
     def _on_text_changed(self, text: str) -> None:
         if self.confirm_button is not None:
             self.confirm_button.setEnabled(bool(str(text or "").strip()))
@@ -1032,21 +1395,34 @@ class PluginActivationDialog(QDialog):
         self.error_label.show()
 
     def submit_code(self) -> bool:
-        code = self.input.text().strip()
+        code = "".join(self.input.text().splitlines()).strip()
         if not code:
             self._show_error("请输入激活码")
             return False
+        if self.confirm_button is not None:
+            self.confirm_button.setEnabled(False)
+        if self.paste_button is not None:
+            self.paste_button.setEnabled(False)
+        accepted = False
         try:
-            result = self._submit(code)
-        except Exception as exc:  # noqa: BLE001
-            result = {"ok": False, "message": _friendly_error(exc)}
-        ok = False
-        message = ""
-        if isinstance(result, Mapping):
-            ok = bool(result.get("ok"))
-            message = str(result.get("message") or "")
-        if ok:
-            self.accept()
-            return True
-        self._show_error(message or "激活失败")
-        return False
+            try:
+                result = self._submit(code)
+            except Exception as exc:  # noqa: BLE001
+                result = {"ok": False, "message": _friendly_error(exc)}
+            ok = False
+            message = ""
+            if isinstance(result, Mapping):
+                ok = bool(result.get("ok"))
+                message = str(result.get("message") or "")
+            if ok:
+                accepted = True
+                self.accept()
+                return True
+            self._show_error(message or "激活失败")
+            return False
+        finally:
+            if not accepted:
+                if self.confirm_button is not None and shiboken6.isValid(self.confirm_button):
+                    self.confirm_button.setEnabled(bool(self.input.text().strip()))
+                if self.paste_button is not None and shiboken6.isValid(self.paste_button):
+                    self.paste_button.setEnabled(True)

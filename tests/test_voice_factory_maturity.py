@@ -400,3 +400,16 @@ def test_build_voice_chat_service_drops_chat_web_search_and_auto_thinking(
     svc = factory.build_voice_chat_service(ChatConfig())
     assert svc._config.web_search is None
     assert svc._config.thinking == "disabled"
+
+
+def test_local_asr_with_doubao_cloud_tts_receives_doubao_key(qapp, keys, fake_player):
+    """本地 ASR（qwen3/whisper）+ 豆包云 TTS 组合必须把 doubao_key 传给 DoubaoCloudTts，
+    不能因为 is_local_asr 把 tts 的 key 一起置空。"""
+    for asr_backend in ("qwen3", "whisper"):
+        svc = factory.build_voice_chat_service(StubConfig({
+            "voice_chat_asr_backend": asr_backend,
+            "voice_chat_tts_backend": "doubao_cloud",
+            "voice_chat_tts_backend_explicit": True,
+        }))
+        assert getattr(svc._tts, "_api_key", "") == keys["voice_chat/doubao_key"]
+
