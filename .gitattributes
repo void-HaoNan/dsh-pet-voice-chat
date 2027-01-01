@@ -1,21 +1,24 @@
-# 换行与二进制口径。
-#
-# 仓库里有一批**按字节校验 size + sha256** 的资源（resources/memory_models 的
-# manifest.json 记录了每个文件的字节数/摘要，模型门与测试都会比对；resources/
-# rapidocr_models 的 ONNX 也走 sha256 门）。Git for Windows 默认 core.autocrlf=true，
-# 干净克隆/CI 检出会把文本文件转成 CRLF，JSON 字节数一变整批门禁全红
-# （2026-12-27 CI 实测：config.json / tokenizer.json 等 4 个文件 size mismatch）。
-# 因此资源目录一律禁止任何换行/编码转换。
-resources/** -text
-*.onnx binary
-*.webm binary
-*.gif binary
+# 统一跨平台与跨工具文本换行符，消除 Windows 下无意义的 CRLF/LF 噪音 diff。
+* text=auto eol=lf
+
+# Windows 专用脚本与安装器保持 CRLF
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.iss text eol=crlf
+
+# 常见二进制资产
 *.png binary
 *.jpg binary
 *.jpeg binary
+*.webp binary
 *.ico binary
+*.gif binary
+*.webm binary
+*.mp4 binary
 *.wav binary
-*.qm binary
+*.mp3 binary
+*.onnx binary
 *.zip binary
 *.exe binary
 *.dll binary

@@ -1,0 +1,20 @@
+{
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "include": [
+    "dsh_pet_voice_chat",
+    "pet/diagnostics_export.py",
+    "pet/plugin_api.py",
+    "pet/plugin_license.py",
+    "pet/features.py",
+    "pet/feature_activation.py"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    ".venv",
+    "build",
+    "dist"
+  ],
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "none"
+}

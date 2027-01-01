@@ -19,14 +19,22 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+)
 
 from dsh_pet_voice_chat.hwprobe import probe_gpu, recommend_local
 
 from .asr_status_banner import LocalAsrStatusBanner
-from .voice_component_ui import VoiceComponentSummary
+from .diagnostics_export import default_bundle_filename, export_diagnostic_bundle
 from .settings_voice_chat_domain import ServiceStatusBanner
 from .settings_widgets import lock_label_height
+from .voice_component_ui import VoiceComponentSummary
 
 GPU_POLL_INTERVAL_MS = 100
 
@@ -121,10 +129,11 @@ def format_disk_free(config_dir) -> tuple[str, str]:
 class EnvironmentCheckPanel(QFrame):
     """本机环境体检面板：显卡 / 本地识别 / 本地合成 / 磁盘 + 重新检测。"""
 
-    def __init__(self, config, parent=None, *, gpu_probe=None):
+    def __init__(self, config, parent=None, *, gpu_probe=None, plugin_host=None):
         super().__init__(parent)
         self.setObjectName("environmentCheckPanel")
         self.config = config
+        self.plugin_host = plugin_host
         self._gpu_probe = gpu_probe or probe_gpu
         self._gpu_generation = 0
         self._gpu_thread: threading.Thread | None = None
@@ -156,8 +165,27 @@ class EnvironmentCheckPanel(QFrame):
 
         self.recheck_button = QPushButton("重新检测", self)
         self.recheck_button.setObjectName("environmentRecheck")
+        self.recheck_button.setAutoDefault(False)
+        self.recheck_button.setDefault(False)
         self.recheck_button.setToolTip("重新检查显卡、本地识别/合成服务与磁盘空间")
         self.recheck_button.clicked.connect(self.recheck)
+
+        self.export_diagnostics_button = QPushButton("导出脱敏诊断包…", self)
+        self.export_diagnostics_button.setObjectName("environmentExportDiagnostics")
+        self.export_diagnostics_button.setAutoDefault(False)
+        self.export_diagnostics_button.setDefault(False)
+        self.export_diagnostics_button.setToolTip(
+            "打包本机环境、脱敏配置、插件状态与近期日志为 zip（绝不包含 API Key / Cookie / 激活码）"
+        )
+        self.export_diagnostics_button.clicked.connect(
+            lambda _checked=False: self.export_diagnostics()
+        )
+
+        self.export_status_label = QLabel("", self)
+        self.export_status_label.setObjectName("environmentExportStatus")
+        self.export_status_label.setProperty("hintStyle", True)
+        self.export_status_label.setWordWrap(True)
+        self.export_status_label.hide()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
@@ -171,9 +199,12 @@ class EnvironmentCheckPanel(QFrame):
         layout.addWidget(self.disk_label)
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
         row.addWidget(self.recheck_button)
+        row.addWidget(self.export_diagnostics_button)
         row.addStretch(1)
         layout.addLayout(row)
+        layout.addWidget(self.export_status_label)
 
         self.gpu_poll_timer = QTimer(self)
         self.gpu_poll_timer.setInterval(GPU_POLL_INTERVAL_MS)
@@ -244,6 +275,34 @@ class EnvironmentCheckPanel(QFrame):
         if thread is None or not thread.is_alive():
             if self._gpu_queue.empty():
                 self.gpu_poll_timer.stop()
+
+    def export_diagnostics(self, dest_path: str = "") -> bool:
+        """导出脱敏诊断 zip，绝不写入配置或暴露凭据。"""
+        target = str(dest_path or "").strip()
+        if not target:
+            selected, _flt = QFileDialog.getSaveFileName(
+                self,
+                "导出脱敏诊断包",
+                default_bundle_filename(),
+                "压缩包 (*.zip)",
+            )
+            target = str(selected or "").strip()
+        if not target:
+            return False
+        try:
+            result = export_diagnostic_bundle(
+                target, config=self.config, plugin_host=self.plugin_host
+            )
+        except Exception as exc:  # noqa: BLE001 - 导出失败给可读提示
+            self.export_status_label.setText(f"导出诊断包失败：{exc}")
+            self.export_status_label.show()
+            return False
+        self.export_status_label.setText(
+            f"{result['message']} → {Path(result['path']).name}"
+        )
+        self.export_status_label.setToolTip(str(result["path"]))
+        self.export_status_label.show()
+        return True
 
     def hideEvent(self, event) -> None:  # noqa: N802 - Qt API
         super().hideEvent(event)
