@@ -4591,12 +4591,16 @@ class PetWindow(QWidget, WindowFeatureGateMixin):
         self._disarm_screen_restore_retry()  # 窗口销毁前摘掉 screenAdded 监听/超时回调
         app = QApplication.instance()
         if app is not None:
-            for slot in (self._on_application_state_changed,
-                         self._restore_on_dock_reactivate):
-                try:
-                    app.applicationStateChanged.disconnect(slot)
-                except (RuntimeError, TypeError):
-                    pass
+            import warnings
+
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", RuntimeWarning)
+                for slot in (self._on_application_state_changed,
+                             self._restore_on_dock_reactivate):
+                    try:
+                        app.applicationStateChanged.disconnect(slot)
+                    except (RuntimeError, TypeError):
+                        pass
         self._stop_fs_watch()
         self.detach_decode_sessions()
         if self._input_controller is not None:

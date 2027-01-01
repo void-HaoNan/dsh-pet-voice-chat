@@ -34,7 +34,6 @@ log = logging.getLogger(__name__)
 
 #: 动作 → 所属功能模块（未激活时该动作在运行期不会被注册，设置页不挂死开关）
 _ACTION_FEATURES = {
-    "open_chat": "chat",
     "look_screen": "vision",
     "screen_capture": "vision",
     "voice_chat_toggle": "voice_chat",

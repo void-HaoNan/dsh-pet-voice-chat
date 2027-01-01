@@ -193,7 +193,7 @@ def test_speech_bubble_interactive_multipage_flips_even_when_chat_interactive():
         bubble.deleteLater()
 
 
-def test_screen_ask_dialog_escape_clears_or_closes_with_input_focus(tmp_path):
+def test_screen_ask_dialog_escape_clears_text_and_respects_input_focus(tmp_path):
     _app()
     from pet.screen_capture.ask_dialog import ScreenAskDialog
 
@@ -209,9 +209,10 @@ def test_screen_ask_dialog_escape_clears_or_closes_with_input_focus(tmp_path):
         assert dlg._input.text() == ""
         assert dlg.isVisible() is True
 
+        # 输入框已空且仍聚焦时，Esc 归输入框自己，不关闭弹窗
         esc2 = QKeyEvent(QKeyEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
         dlg.keyPressEvent(esc2)
-        assert dlg.isVisible() is False
+        assert dlg.isVisible() is True
     finally:
         dlg.close()
         dlg.deleteLater()
@@ -319,19 +320,6 @@ def test_local_asr_status_banner_reads_live_unsaved_values(tmp_path):
         assert banner._manager_kwargs()["url"] == "http://127.0.0.1:8002"
     finally:
         banner.deleteLater()
-
-
-def test_open_chat_hotkey_gated_by_chat_feature(monkeypatch):
-    from pet import feature_activation, settings_hotkeys
-
-    monkeypatch.setattr(
-        feature_activation, "is_active", lambda fid: fid != "chat"
-    )
-    assert settings_hotkeys.action_is_active("open_chat") is False
-    monkeypatch.setattr(
-        feature_activation, "is_active", lambda fid: fid == "chat"
-    )
-    assert settings_hotkeys.action_is_active("open_chat") is True
 
 
 def test_memory_store_checkpoint_runs_even_without_fts5(tmp_path):

@@ -5766,19 +5766,17 @@ class OverlayShell(QObject):
             return self._default_corner_pos(bounds, sprite.rect())
         index = len(self._spawned) + 1
         main_body = self.sprite.body_rect()
+        pos = QPointF(main_body.x() + main_body.width() + 24 * index,
+                      main_body.y())
         body = sprite.body_rect()
         offset = QPointF(body.x() - sprite.rect().x(),
                          body.y() - sprite.rect().y())
-        # 先试向右错开；主宠默认在右下角向右会越界，则改为向左错开，避免新宠 100% 叠在主宠正上方
-        candidates = (
-            QPointF(main_body.x() + main_body.width() + 24 * index, main_body.y()),
-            QPointF(main_body.x() - body.width() - 24 * index, main_body.y()),
-        )
-        for pos in candidates:
-            proposed = QRectF(pos.x() + offset.x(), pos.y() + offset.y(),
-                              body.width(), body.height())
-            if QRectF(bounds).contains(proposed):
-                return pos
+        proposed = QRectF(pos.x() + offset.x(), pos.y() + offset.y(),
+                          body.width(), body.height())
+        if QRectF(bounds).contains(proposed):
+            return pos
+        # 错开之后越过这块屏的右缘：落回这块屏的右下角（活动区是整桌面，越界
+        # 会把它生到隔壁屏上去——"新宠自主宠向右错开"只在同一块屏内成立）
         return self._default_corner_pos(bounds, sprite.rect())
 
     def _request_app_quit(self) -> None:
