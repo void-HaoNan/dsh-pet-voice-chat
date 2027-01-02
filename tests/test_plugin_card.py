@@ -437,3 +437,23 @@ def test_card_source_status_line_renders_tones_and_updates_without_rebuild():
         card.close()
         card.deleteLater()
         app.processEvents()
+
+
+def test_card_settings_button_right_edge_aligns_with_toggles():
+    """插件卡片的「设置」按钮右缘必须与总开关和功能开关右缘严格对齐。"""
+    app = _qapp()
+    card = PluginCard(_status())
+    card.resize(620, 180)
+    card.show()
+    app.processEvents()
+    try:
+        card_right = lambda w: w.mapTo(card, w.rect().topRight()).x()  # noqa: E731
+        enabled_x = card_right(card.enabled_toggle)
+        feature_x = card_right(card.feature_toggles["live_danmaku"])
+        settings_x = card_right(card.settings_button)
+        assert abs(enabled_x - feature_x) <= 1
+        assert abs(settings_x - enabled_x) <= 2
+    finally:
+        card.close()
+        card.deleteLater()
+        app.processEvents()

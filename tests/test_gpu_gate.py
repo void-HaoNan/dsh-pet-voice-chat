@@ -37,30 +37,24 @@ def _gpu(total_mb, free_mb, name=NVIDIA_NAME):
 
 @pytest.mark.parametrize("total_mb,free_mb,tier,can_asr,can_tts,rec_asr,rec_tts,reason", [
     (8 * MB, 5 * MB, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
-     LOCAL_TTS_BACKEND, REASON_NONE),                       # 边界：8GB/5GB（新预算）
+     LOCAL_TTS_BACKEND, REASON_NONE),
     (16 * MB, 10 * MB, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
      LOCAL_TTS_BACKEND, REASON_NONE),
     (8151, 6 * MB, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
-     LOCAL_TTS_BACKEND, REASON_NONE),                       # 8GB 卡实测 8151 MiB
+     LOCAL_TTS_BACKEND, REASON_NONE),
     (8151, 6129, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
-     LOCAL_TTS_BACKEND, REASON_NONE),                       # 实机误报值：6129 MiB
+     LOCAL_TTS_BACKEND, REASON_NONE),
     (8188, 6 * MB, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
-     LOCAL_TTS_BACKEND, REASON_NONE),                       # 8GB 卡实测 8188 MiB
-    (8151, 5 * MB - FREE_VRAM_TOLERANCE_MB, TIER_LOCAL_BOTH, True, True,
-     LOCAL_ASR_BACKEND, LOCAL_TTS_BACKEND, REASON_NONE),    # 5GB 有效门槛含容差
-    (8151, 5 * MB - FREE_VRAM_TOLERANCE_MB - 1, TIER_LOCAL_ASR, True, False,
-     LOCAL_ASR_BACKEND, CLOUD_TTS_BACKEND, REASON_NONE),
-    (8 * MB - 257, 6 * MB, TIER_LOCAL_ASR, True, False, LOCAL_ASR_BACKEND,
-     CLOUD_TTS_BACKEND, REASON_NONE),                       # 超出容差后总显存 <8GB 档
-    (6 * MB, 4 * MB, TIER_LOCAL_ASR, True, False, LOCAL_ASR_BACKEND,
-     CLOUD_TTS_BACKEND, REASON_NONE),                       # 6GB 卡：ASR 档
-    (6 * MB, 3 * MB - FREE_VRAM_TOLERANCE_MB, TIER_LOCAL_ASR, True, False,
-     LOCAL_ASR_BACKEND, CLOUD_TTS_BACKEND, REASON_NONE),    # 3GB 有效门槛含容差
-    (6 * MB, 3 * MB - FREE_VRAM_TOLERANCE_MB - 1, TIER_FALLBACK, False, False,
+     LOCAL_TTS_BACKEND, REASON_NONE),
+    (4 * MB, 4 * MB, TIER_LOCAL_BOTH, True, True, LOCAL_ASR_BACKEND,
+     LOCAL_TTS_BACKEND, REASON_NONE),                       # 4GB 卡直接放行本地合成
+    (4 * MB, 2 * MB - FREE_VRAM_TOLERANCE_MB, TIER_LOCAL_BOTH, True, True,
+     LOCAL_ASR_BACKEND, LOCAL_TTS_BACKEND, REASON_NONE),    # 2GB 空闲有效门槛含容差
+    (4 * MB, 2 * MB - FREE_VRAM_TOLERANCE_MB - 1, TIER_FALLBACK, False, False,
      CLOUD_ASR_BACKEND, CLOUD_TTS_BACKEND, REASON_FREE_LOW),
-    (6 * MB - 257, 6 * MB, TIER_FALLBACK, False, False, CLOUD_ASR_BACKEND,
+    (4 * MB - 257, 4 * MB, TIER_FALLBACK, False, False, CLOUD_ASR_BACKEND,
      CLOUD_TTS_BACKEND, REASON_TOTAL_LOW),
-    (4 * MB, 4 * MB, TIER_FALLBACK, False, False, CLOUD_ASR_BACKEND,
+    (2 * MB, 2 * MB, TIER_FALLBACK, False, False, CLOUD_ASR_BACKEND,
      CLOUD_TTS_BACKEND, REASON_TOTAL_LOW),
 ])
 def test_decision_matrix_thresholds(total_mb, free_mb, tier, can_asr, can_tts,
@@ -133,7 +127,7 @@ def test_accepts_gpuinfo_dataclass_and_memory_dict():
 
 def test_whisper_installed_used_in_fallback_asr():
     decision = evaluate_gpu_gate(
-        _gpu(4 * MB, 4 * MB), whisper_installed=True)
+        _gpu(2 * MB, 2 * MB), whisper_installed=True)
     assert decision.tier == TIER_FALLBACK
     assert decision.recommended_asr_backend == WHISPER_BACKEND
     assert decision.recommended_tts_backend == CLOUD_TTS_BACKEND
@@ -142,35 +136,34 @@ def test_whisper_installed_used_in_fallback_asr():
 
 
 def test_fallback_user_message_explains_reason():
-    decision = evaluate_gpu_gate(_gpu(8 * MB, 2 * MB))
+    decision = evaluate_gpu_gate(_gpu(8 * MB, 1024))
     assert decision.fallback_reason == REASON_FREE_LOW
     assert "空闲显存" in decision.user_message
     assert "豆包云" in decision.user_message
 
 
-def test_local_asr_tier_message_mentions_tts_fallback():
-    decision = evaluate_gpu_gate(_gpu(8 * MB, 4 * MB))
-    assert decision.tier == TIER_LOCAL_ASR
-    assert decision.tts_backend == CLOUD_TTS_BACKEND
-    assert "TTS 回退豆包云" in decision.user_message
-    assert "实测空闲 4096 MiB" in decision.user_message
-    assert "不足 5GB" in decision.user_message
+def test_local_4gb_gpu_passes_both_local_backends():
+    decision = evaluate_gpu_gate(_gpu(4 * MB, 2 * MB))
+    assert decision.tier == TIER_LOCAL_BOTH
+    assert decision.can_run_local_asr is True
+    assert decision.can_run_local_tts is True
+    assert decision.tts_backend == LOCAL_TTS_BACKEND
 
 
 def test_total_low_message_reports_measured_total():
-    decision = evaluate_gpu_gate(_gpu(4 * MB, 4 * MB))
+    decision = evaluate_gpu_gate(_gpu(2 * MB, 2 * MB))
     assert decision.fallback_reason == REASON_TOTAL_LOW
-    assert "实测总显存 4096 MiB" in decision.user_message
+    assert "实测总显存 2048 MiB" in decision.user_message
 
 
-def test_explicit_local_tts_warning_in_asr_only_tier_is_not_empty():
+def test_explicit_local_tts_warning_on_low_vram_is_not_empty():
     decision = evaluate_gpu_gate(
-        _gpu(8 * MB, 4 * MB),
+        _gpu(8 * MB, 1024),
         tts_backend=LOCAL_TTS_BACKEND,
         explicit_tts=True,
     )
-    assert "空闲显存不足 5GB" in decision.warnings[0]
-    assert "实测空闲 4096 MiB" in decision.warnings[0]
+    assert "空闲显存不足 2GB" in decision.warnings[0]
+    assert "实测空闲 1024 MiB" in decision.warnings[0]
 
 
 def test_user_reported_6129_mib_free_no_longer_warns_for_explicit_local():
@@ -192,16 +185,16 @@ def test_user_reported_6129_mib_free_no_longer_warns_for_explicit_local():
 
 def test_block_reason_fields_are_per_backend():
     decision = evaluate_gpu_gate(
-        _gpu(8 * MB, 4 * MB),
+        _gpu(8 * MB, 1024),
         asr_backend=LOCAL_ASR_BACKEND,
         tts_backend=LOCAL_TTS_BACKEND,
         explicit_asr=True,
         explicit_tts=True,
     )
-    assert decision.can_run_local_asr is True
+    assert decision.can_run_local_asr is False
     assert decision.can_run_local_tts is False
-    assert decision.asr_block_reason == ""
-    assert "空闲显存不足 5GB" in decision.tts_block_reason
+    assert "空闲显存不足 2GB" in decision.asr_block_reason
+    assert "空闲显存不足 2GB" in decision.tts_block_reason
     assert "TTS 回退豆包云" not in decision.tts_block_reason
 
 
@@ -209,7 +202,7 @@ def test_block_reason_fields_are_per_backend():
 
 def test_explicit_local_asr_and_tts_preserved_with_warnings_on_low_vram():
     decision = evaluate_gpu_gate(
-        _gpu(8 * MB, 2 * MB),
+        _gpu(8 * MB, 1024),
         asr_backend=LOCAL_ASR_BACKEND,
         tts_backend=LOCAL_TTS_BACKEND,
         explicit_asr=True,
@@ -227,9 +220,9 @@ def test_explicit_local_asr_and_tts_preserved_with_warnings_on_low_vram():
     assert decision.user_message
 
 
-def test_explicit_local_tts_preserved_in_asr_only_tier():
+def test_explicit_local_tts_preserved_on_low_total_vram():
     decision = evaluate_gpu_gate(
-        _gpu(8 * MB, 4 * MB),
+        _gpu(2 * MB, 2 * MB),
         tts_backend=LOCAL_TTS_BACKEND,
         explicit_tts=True,
     )
@@ -273,7 +266,7 @@ def test_explicit_cloud_preserved_when_hardware_supports_local():
 
 def test_non_explicit_local_falls_back_without_warning():
     decision = evaluate_gpu_gate(
-        _gpu(8 * MB, 2 * MB),
+        _gpu(8 * MB, 1024),
         asr_backend=LOCAL_ASR_BACKEND,
         tts_backend=LOCAL_TTS_BACKEND,
     )
@@ -357,7 +350,7 @@ def test_configured_gpu_gate_reads_cache_and_does_not_mutate_config():
     }
     cfg = _Config(data)
     decision = factory.configured_gpu_gate(
-        cfg, memory_probe=lambda: {"free_mb": 2 * MB, "total_mb": 8 * MB})
+        cfg, memory_probe=lambda: {"free_mb": 1024, "total_mb": 8 * MB})
     assert decision.asr_backend == LOCAL_ASR_BACKEND
     assert decision.tts_backend == LOCAL_TTS_BACKEND
     assert decision.warnings
@@ -395,7 +388,7 @@ def test_gpu_gate_notice_reports_warning_for_explicit_local_on_low_vram():
         "voice_chat_tts_backend": LOCAL_TTS_BACKEND,
     })
     notice = factory.gpu_gate_notice(
-        cfg, memory_probe=lambda: {"free_mb": 2 * MB, "total_mb": 8 * MB})
+        cfg, memory_probe=lambda: {"free_mb": 1024, "total_mb": 8 * MB})
     assert "显式选择" in notice
 
 

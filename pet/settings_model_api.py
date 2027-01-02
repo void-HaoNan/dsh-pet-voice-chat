@@ -18,10 +18,11 @@
 
 from __future__ import annotations
 
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from . import feature_activation as _fa
-from .settings_widgets import SettingsSection
+from . import tts_secrets
+from .settings_widgets import SettingRow, SettingsSection
 
 SECTION_TITLE = "模型与 API"
 
@@ -46,6 +47,65 @@ VISION_ROW_KEYS = ("vision_same", "vision_model", "vision_url", "vision_key")
 GENERATION_ROW_KEYS = ("timeout", "temperature", "max_tokens", "skip_ssl")
 
 
+def _build_standalone_doubao_row(content: QWidget) -> SettingRow:
+    """当 voice_chat_page 未构造时的独立豆包语音 API Key 入口（即时保存/清除到同一钥匙串）。"""
+    ref = "voice_chat/doubao_key"
+    edit = QLineEdit(content)
+    edit.setObjectName("modelApiDoubaoKeyEdit")
+    edit.setEchoMode(QLineEdit.EchoMode.Password)
+    edit.setPlaceholderText("粘贴豆包 API Key（即时保存，与「语音对话」共用）")
+    state_label = QLabel("", content)
+    state_label.setObjectName("settingHint")
+    state_label.setFixedWidth(84)
+    state_label.setWordWrap(False)
+    clear_btn = QPushButton("清除", content)
+    clear_btn.setObjectName("modelApiDoubaoSecretClear")
+    clear_btn.setAutoDefault(False)
+    clear_btn.setDefault(False)
+
+    def _sync_state() -> None:
+        if not tts_secrets.get(ref):
+            state_label.setText("未设置")
+            state_label.setToolTip("还没设置豆包 API Key")
+        elif tts_secrets.persisted(ref):
+            state_label.setText("已保存")
+            state_label.setToolTip("已保存至系统凭据库")
+        else:
+            state_label.setText("仅内存")
+            state_label.setToolTip("只在本进程内存，重启就没了")
+
+    def _commit() -> None:
+        raw = edit.text().strip()
+        if not raw:
+            return
+        tts_secrets.set(ref, raw)
+        edit.clear()
+        _sync_state()
+
+    def _clear() -> None:
+        edit.clear()
+        tts_secrets.clear(ref)
+        _sync_state()
+
+    edit.editingFinished.connect(_commit)
+    clear_btn.clicked.connect(lambda _checked=False: _clear())
+    _sync_state()
+    box = QWidget(content)
+    row_layout = QHBoxLayout(box)
+    row_layout.setContentsMargins(0, 0, 0, 0)
+    row_layout.setSpacing(8)
+    row_layout.addWidget(edit)
+    row_layout.addWidget(state_label)
+    row_layout.addWidget(clear_btn)
+    return SettingRow(
+        "model_api_doubao_key",
+        "豆包语音 API Key",
+        "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份密钥，只存系统凭据库。",
+        box,
+        content,
+    )
+
+
 def _build_ai_sections(content: QWidget, dialog, claim) -> list[QWidget]:
     if dialog.ai_page is None:
         return []
@@ -53,6 +113,13 @@ def _build_ai_sections(content: QWidget, dialog, claim) -> list[QWidget]:
     chat_rows = claim(*CHAT_MODEL_ROW_KEYS)
     if chat_rows:
         sections.append(SettingsSection("对话模型", chat_rows, content))
+    # 豆包语音 API Key 统一入口（与「语音对话」中的云端识别/合成共用同一钥匙串，填任一处即复用）
+    voice_page = getattr(dialog, "voice_chat_page", None)
+    if voice_page is not None and callable(getattr(voice_page, "create_model_api_doubao_row", None)):
+        doubao_row = voice_page.create_model_api_doubao_row(content)
+    else:
+        doubao_row = _build_standalone_doubao_row(content)
+    sections.append(SettingsSection("豆包语音 API", [doubao_row], content))
     thinking_rows = claim(*THINKING_ROW_KEYS)
     if thinking_rows:
         sections.append(SettingsSection("深度思考与联网", thinking_rows, content))

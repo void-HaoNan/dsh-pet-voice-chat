@@ -168,12 +168,14 @@ def hw_recommendation_text(config) -> str:
         vram_mb = -1
     if vram_mb < 0 and not name:
         return "未探测显卡（启用语音对话后自动探测）"
-    if bool(get("voice_chat_hw_local_recommended", False)):
-        gb = ""
-        if vram_mb > 0:
-            gb = f" {max(1, int(round(vram_mb / 1024)))}GB"
-        return f"检测到 {name}{gb}，推荐本地 GPT-SoVITS v5"
-    return "未检测到满足条件的 NVIDIA 显卡（≥6GB），默认使用豆包云"
+    gb = f" {max(1, int(round(vram_mb / 1024)))}GB" if vram_mb > 0 else ""
+    from dsh_pet_voice_chat.hwprobe import recommend_local
+
+    if recommend_local(name, vram_mb) or bool(get("voice_chat_hw_local_recommended", False)):
+        return f"检测到 {name}{gb}，支持本地 GPT-SoVITS v5（最低 4GB 显存）"
+    if name:
+        return f"检测到 {name}{gb}（低于 4GB 推荐显存；仍可直接选择本地合成尝试运行，无法运行时再回退豆包云）"
+    return "未检测到 NVIDIA 显卡（仍可手动选择本地合成尝试运行，无法运行时再回退豆包云）"
 
 
 def clean_text(value) -> str:
@@ -254,6 +256,8 @@ class VoiceChatSettingsPage(QWidget):
         self._last_asr_backend = ""
         self._tts_backend_dirty = False
         self._secret_clear_pending = False
+        self._secret_mirrors: list[tuple[QLineEdit, QLabel, QPushButton]] = []
+        self._syncing_secrets = False
 
         # ---- 基础设置 ----
         self.enabled_check = ToggleSwitch(self)
@@ -343,26 +347,19 @@ class VoiceChatSettingsPage(QWidget):
         self.tts_voice_edit = QLineEdit(self)
         self.tts_voice_edit.setPlaceholderText("豆包音色 ID，留空用默认")
 
-        # ---- 云密钥（只进钥匙串）----
-        self.secret_edit = QLineEdit(self)
-        self.secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.secret_edit.setPlaceholderText("粘贴豆包 API Key（留空不变）")
-        self.secret_edit.textChanged.connect(self._on_secret_text_changed)
-        self.secret_state_label = QLabel("", self)
-        self.secret_state_label.setObjectName("settingHint")
-        self.secret_state_label.setFixedWidth(84)
-        self.secret_state_label.setWordWrap(False)
-        self.secret_clear_btn = QPushButton("清除", self)
-        self.secret_clear_btn.setObjectName("voiceChatSecretClear")
-        self.secret_clear_btn.setToolTip("清除已保存的云密钥")
-        self.secret_clear_btn.clicked.connect(self._on_secret_clear)
-        secret_box = QWidget(self)
-        secret_layout = QHBoxLayout(secret_box)
-        secret_layout.setContentsMargins(0, 0, 0, 0)
-        secret_layout.setSpacing(8)
-        secret_layout.addWidget(self.secret_edit)
-        secret_layout.addWidget(self.secret_state_label)
-        secret_layout.addWidget(self.secret_clear_btn)
+        # ---- 云密钥（只进钥匙串，识别/合成/模型与 API 三处入口实时同步共用同一份凭据）----
+        (
+            secret_box,
+            self.secret_edit,
+            self.secret_state_label,
+            self.secret_clear_btn,
+        ) = self._build_secret_box(clear_obj_name="voiceChatSecretClear")
+        (
+            asr_secret_box,
+            self.asr_secret_edit,
+            self.asr_secret_state_label,
+            self.asr_secret_clear_btn,
+        ) = self._build_secret_box(clear_obj_name="voiceChatAsrSecretClear")
 
         # ---- 设备 ----
         self.input_device_select = ModernSelect(self, width=280)
@@ -411,12 +408,60 @@ class VoiceChatSettingsPage(QWidget):
         self._root = QVBoxLayout(self)
         self._root.setContentsMargins(0, 0, 0, 0)
         self._root.setSpacing(14)
-        self._assemble_layout(hw_box, clear_context_box, secret_box)
+        self._assemble_layout(hw_box, clear_context_box, secret_box, asr_secret_box)
 
         self.refresh_from_config()
 
+    def _build_secret_box(
+        self, *, clear_obj_name: str, parent: QWidget | None = None
+    ) -> tuple[QWidget, QLineEdit, QLabel, QPushButton]:
+        owner = parent if parent is not None else self
+        edit = QLineEdit(owner)
+        edit.setEchoMode(QLineEdit.EchoMode.Password)
+        edit.setPlaceholderText("粘贴豆包 API Key（留空不变；与「模型与 API」共用）")
+        state_label = QLabel("", owner)
+        state_label.setObjectName("settingHint")
+        state_label.setFixedWidth(84)
+        state_label.setWordWrap(False)
+        clear_btn = QPushButton("清除", owner)
+        clear_btn.setObjectName(clear_obj_name)
+        clear_btn.setAutoDefault(False)
+        clear_btn.setDefault(False)
+        clear_btn.setToolTip("清除已保存的豆包 API Key")
+        box = QWidget(owner)
+        layout = QHBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(edit)
+        layout.addWidget(state_label)
+        layout.addWidget(clear_btn)
+        self.register_doubao_key_mirror(edit, state_label, clear_btn)
+        return box, edit, state_label, clear_btn
+
+    def register_doubao_key_mirror(
+        self, edit: QLineEdit, state_label: QLabel, clear_btn: QPushButton
+    ) -> None:
+        """把多个豆包 API Key 输入口绑定为同一份凭据（任一处输入/清除均实时镜像同步）。"""
+        self._secret_mirrors.append((edit, state_label, clear_btn))
+        edit.textChanged.connect(lambda text, src=edit: self._on_secret_text_changed(text, src))
+        clear_btn.clicked.connect(lambda _checked=False: self._on_secret_clear())
+        self._refresh_secret_state()
+
+    def create_model_api_doubao_row(self, parent: QWidget) -> SettingRow:
+        """供「模型与 API」域挂出的豆包语音 API Key 复用入口。"""
+        box, _edit, _state, _clear = self._build_secret_box(
+            clear_obj_name="modelApiDoubaoSecretClear", parent=parent
+        )
+        return SettingRow(
+            "model_api_doubao_key",
+            "豆包语音 API Key",
+            "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份密钥（填任意一处即复用）。" + SECRET_HINT,
+            box,
+            parent,
+        )
+
     # ------------------------------------------------------------ 布局装配
-    def _assemble_layout(self, hw_box, clear_context_box, secret_box) -> None:
+    def _assemble_layout(self, hw_box, clear_context_box, secret_box, asr_secret_box) -> None:
         behavior = self._behavior_widgets
         model = self._model_widgets
 
@@ -503,6 +548,9 @@ class VoiceChatSettingsPage(QWidget):
             self._row("voice_chat_asr_backend", "识别引擎",
                       "豆包云免安装；本地识别需先备好模型，不用云凭据。",
                       self.asr_backend_select),
+            self._row("voice_chat_asr_doubao_key", "豆包 API Key",
+                      "仅在使用豆包云识别时显示；与「模型与 API」及语音合成共用同一份密钥。" + SECRET_HINT,
+                      asr_secret_box),
             self._row("voice_chat_asr_url", "识别服务地址",
                       "本地识别服务地址；豆包云不用填。",
                       self.asr_url_edit),
@@ -716,8 +764,9 @@ class VoiceChatSettingsPage(QWidget):
         self._sync_language_row(
             self.tts_language_select, "voice_chat_tts_language",
             tts_language_options(tts_backend), tts_language_hint(tts_backend))
-        self._set_row_visible(
-            "voice_chat_doubao_key", cloud_tts or asr_backend == "doubao_cloud")
+        # 仅在对应引擎选择豆包云时显示各自小节的豆包 API Key，选本地时彻底隐藏
+        self._set_row_visible("voice_chat_asr_doubao_key", not local_asr)
+        self._set_row_visible("voice_chat_doubao_key", cloud_tts)
         self._set_row_visible(
             "voice_chat_wake_word", self.wake_enabled_check.isChecked())
         self.tts_backend_changed.emit(tts_backend)
@@ -761,28 +810,48 @@ class VoiceChatSettingsPage(QWidget):
         self._tts_backend_dirty = True
         self._refresh_dependencies()
 
-    def _on_secret_text_changed(self, text: str) -> None:
+    def _on_secret_text_changed(self, text: str, source: QLineEdit | None = None) -> None:
+        if self._syncing_secrets:
+            return
+        self._syncing_secrets = True
+        try:
+            for edit, _label, _btn in list(self._secret_mirrors):
+                if edit is source:
+                    continue
+                try:
+                    if edit.text() != text:
+                        edit.blockSignals(True)
+                        try:
+                            edit.setText(text)
+                        finally:
+                            edit.blockSignals(False)
+                except RuntimeError:
+                    continue
+        finally:
+            self._syncing_secrets = False
         if text and self._secret_clear_pending:
             self._secret_clear_pending = False
             self._refresh_secret_state()
 
     def _refresh_secret_state(self) -> None:
-        row = self.rows.get("voice_chat_doubao_key")
-        if row is not None:
-            # 说明文字保持固定，密钥状态放进固定宽度的独立标签，避免行高随文字变化。
-            row.hint_label.setText(SECRET_HINT)
-            row.hint_label.setToolTip(SECRET_HINT)
-        label = getattr(self, "secret_state_label", None)
+        for row_key in ("voice_chat_doubao_key", "voice_chat_asr_doubao_key"):
+            row = self.rows.get(row_key)
+            if row is not None and row_key == "voice_chat_doubao_key":
+                # 说明文字保持固定，密钥状态放进固定宽度的独立标签，避免行高随文字变化。
+                row.hint_label.setText(SECRET_HINT)
+                row.hint_label.setToolTip(SECRET_HINT)
         if self._secret_clear_pending:
-            if label is not None:
-                label.setText("待清除")
-                label.setToolTip("保存后将清除已保存的豆包 API Key")
-            return
-        state_text = self._secret_state(DOUBAO_KEY_REF)
-        if label is not None:
+            short, tip = "待清除", "保存后将清除已保存的豆包 API Key"
+        else:
+            state_text = self._secret_state(DOUBAO_KEY_REF)
             short = {"已保存": "已保存", "还没设置": "未设置"}.get(state_text, "仅内存")
-            label.setText(short)
-            label.setToolTip(state_text)
+            tip = state_text
+        for _edit, label, _btn in list(self._secret_mirrors):
+            try:
+                label.setText(short)
+                label.setToolTip(tip)
+            except RuntimeError:
+                continue
 
     @staticmethod
     def _secret_state(ref: str = DOUBAO_KEY_REF) -> str:
@@ -916,7 +985,7 @@ class VoiceChatSettingsPage(QWidget):
             clean_int(get("voice_chat_context_chars", DEFAULT_CONTEXT_CHARS),
                       DEFAULT_CONTEXT_CHARS, CONTEXT_CHARS_RANGE))
 
-        self.secret_edit.clear()
+        self._clear_all_secret_edits()
         self._tts_backend_dirty = False
         self._secret_clear_pending = False
         self._refresh_dependencies()
@@ -1012,6 +1081,17 @@ class VoiceChatSettingsPage(QWidget):
                   "" if style_text == VOICE_STYLE_SUFFIX.strip() else style_text)
 
     # ------------------------------------------------------------ 凭据
+    def _clear_all_secret_edits(self) -> None:
+        self._syncing_secrets = True
+        try:
+            for edit, _lbl, _btn in list(self._secret_mirrors):
+                try:
+                    edit.clear()
+                except RuntimeError:
+                    pass
+        finally:
+            self._syncing_secrets = False
+
     def _apply_secret_field(self, edit: QLineEdit, ref: str, title: str) -> None:
         text = edit.text().strip()
         if not text:
@@ -1024,7 +1104,7 @@ class VoiceChatSettingsPage(QWidget):
                 "系统钥匙串不可用：这个密钥只留在本进程内存里——重启就没了，"
                 "桌宠本体也读不到它。",
             )
-        edit.clear()
+        self._clear_all_secret_edits()
         self._refresh_secret_state()
 
     def _apply_secret(self) -> None:
@@ -1032,7 +1112,7 @@ class VoiceChatSettingsPage(QWidget):
 
     def _on_secret_clear(self) -> None:
         self._secret_clear_pending = True
-        self.secret_edit.clear()
+        self._clear_all_secret_edits()
         self._refresh_secret_state()
 
 

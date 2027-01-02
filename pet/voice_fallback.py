@@ -309,7 +309,10 @@ def collect_local_fallback_candidates(
                 "reason_code": gate_code,
                 "detail": gate_asr_detail,
             })
+        # 用户显式选择本地 GPT-SoVITS 时不再因显存门提前拦住或强切豆包云：
+        # 始终直接尝试运行本地 GPT-SoVITS，只有真正启动失败或运行报错时才进入回退提示。
         if (tts_backend == LOCAL_TTS_BACKEND
+                and not _field(gate_decision, "kept_explicit_tts", False)
                 and not _status_running(tts_status)
                 and _gate_blocks(gate_decision, "can_run_local_tts",
                                  "kept_explicit_tts", "TTS")):

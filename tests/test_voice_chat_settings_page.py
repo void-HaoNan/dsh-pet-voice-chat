@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLineEdit
 
 
 class StubConfig:
@@ -32,7 +32,7 @@ class StubConfig:
 
 @pytest.fixture(scope="module", autouse=True)
 def qapp():
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLineEdit
 
     app = QApplication.instance() or QApplication([])
     yield app
@@ -452,6 +452,7 @@ def test_asr_local_service_rows_follow_backend(make_page):
     page, _ = make_page()
     assert not page.rows["voice_chat_asr_service_dir"].isVisible()
     assert not page.rows["voice_chat_asr_device"].isVisible()
+    assert page.rows["voice_chat_asr_doubao_key"].isVisible()
     page.asr_backend_select.setCurrentData("whisper")
     page.tts_backend_select.setCurrentData("gpt_sovits")
     QApplication.processEvents()
@@ -460,24 +461,40 @@ def test_asr_local_service_rows_follow_backend(make_page):
         "voice_chat_asr_autostart", "voice_chat_asr_model_dir", "voice_chat_asr_device",
     ):
         assert page.rows[key].isVisible(), key
+    assert not page.rows["voice_chat_asr_doubao_key"].isVisible()
     assert not page.rows["voice_chat_doubao_key"].isVisible()
     page.asr_backend_select.setCurrentData("doubao_cloud")
     QApplication.processEvents()
     assert not page.rows["voice_chat_asr_service_dir"].isVisible()
-    assert page.rows["voice_chat_doubao_key"].isVisible()
+    assert page.rows["voice_chat_asr_doubao_key"].isVisible()
+    # 合成仍为本地 GPT-SoVITS，合成区的豆包 API Key 保持隐藏
+    assert not page.rows["voice_chat_doubao_key"].isVisible()
 
 
-def test_secret_row_only_when_a_cloud_backend_is_selected(make_page):
+def test_secret_row_only_when_matching_cloud_backend_is_selected_and_mirrors(make_page):
     page, _ = make_page()
+    # 默认 ASR 与 TTS 均为豆包云，两侧各自显示豆包 API Key
+    assert page.rows["voice_chat_asr_doubao_key"].isVisible()
     assert page.rows["voice_chat_doubao_key"].isVisible()
+
+    # 两边及模型与 API 共享并实时同步同一个密钥输入
+    model_row = page.create_model_api_doubao_row(page)
+    assert model_row is not None
+    page.asr_secret_edit.setText("doubao-shared-key")
+    QApplication.processEvents()
+    assert page.secret_edit.text() == "doubao-shared-key"
+    model_edit = model_row.findChild(QLineEdit)
+    assert model_edit is not None and model_edit.text() == "doubao-shared-key"
 
     page.asr_backend_select.setCurrentData("whisper")
     page.tts_backend_select.setCurrentData("gpt_sovits")
     QApplication.processEvents()
-    assert not page.rows["voice_chat_doubao_key"].isVisible(), "全本地时不需要云密钥"
+    assert not page.rows["voice_chat_asr_doubao_key"].isVisible(), "本地 ASR 不显示豆包 Key"
+    assert not page.rows["voice_chat_doubao_key"].isVisible(), "本地 TTS 不显示豆包 Key"
 
-    page.asr_backend_select.setCurrentData("doubao_cloud")
+    page.tts_backend_select.setCurrentData("doubao_cloud")
     QApplication.processEvents()
+    assert not page.rows["voice_chat_asr_doubao_key"].isVisible()
     assert page.rows["voice_chat_doubao_key"].isVisible()
 
 

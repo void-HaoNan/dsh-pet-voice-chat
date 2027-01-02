@@ -80,10 +80,12 @@ def test_model_api_domain_sits_after_ai_and_contains_four_sections(tmp_path, mon
                     label = widget.findChild(QLabel, "sectionTitle")
                     if label is not None:
                         titles.append(label.text())
-        # 语音识别/语音合成已迁到「语音对话」域，模型与 API 只保留对话模型四节
+        # 模型与 API 包含对话模型、豆包语音 API（共享复用）、深度思考与联网、视觉能力、生成参数
         assert titles == [
-            "对话模型", "深度思考与联网", "视觉能力", "生成参数（高级）",
+            "对话模型", "豆包语音 API", "深度思考与联网", "视觉能力", "生成参数（高级）",
         ]
+        assert _section(dialog, "模型与 API", "豆包语音 API").isAncestorOf(
+            _row(dialog, "model_api_doubao_key"))
 
         model_section = _section(dialog, "模型与 API", "对话模型")
         for key in ("provider_list", "provider_name", "api_url", "model", "api_key", "connection_test"):

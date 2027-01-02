@@ -23,7 +23,7 @@ import subprocess
 import threading
 import time
 
-VRAM_MIN_MB = 6 * 1024  # 本地推荐下限 6GB（nvidia-smi memory.total 以 MiB 报）
+VRAM_MIN_MB = 4 * 1024  # 本地推荐下限 4GB（nvidia-smi memory.total 以 MiB 报）
 NVIDIA50_MARKERS = ("RTX 50", "BLACKWELL", "SM_120")  # 大小写不敏感子串匹配
 
 NVIDIA_QUERY = "name,memory.total,driver_version"
@@ -59,7 +59,7 @@ def is_nvidia50(name: str) -> bool:
 
 
 def recommend_local(name: str, vram_mb: int) -> bool:
-    """本地 GPT-SoVITS 推荐：NVIDIA 且显存 ≥6GB（AMD/Intel 再大也走云）。"""
+    """本地 GPT-SoVITS 推荐：NVIDIA 且显存 ≥4GB（支持 4GB 老显卡运行）。"""
     return is_nvidia(name) and int(vram_mb or 0) >= VRAM_MIN_MB
 
 

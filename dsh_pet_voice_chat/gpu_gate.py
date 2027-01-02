@@ -41,13 +41,13 @@ WHISPER_BACKEND = "whisper"
 CLOUD_ASR_BACKEND = "doubao_cloud"
 CLOUD_TTS_BACKEND = "doubao_cloud"
 
-LOCAL_BOTH_TOTAL_MB = 8 * 1024
+LOCAL_BOTH_TOTAL_MB = 4 * 1024
 #: 空闲显存有效门槛（判定用 free + 容差 >= 门槛）：
-#: 实测 ASR ≈1953 MiB / GPT-SoVITS ≈2685 MiB / 合计 ≈4639 MiB；
-#: ASR 3GB、两者 5GB = 实测占用 + 峰值/碎片余量（不是旧 6GB/4GB 硬阈值）。
-LOCAL_BOTH_FREE_MB = 5 * 1024
-LOCAL_ASR_TOTAL_MB = 6 * 1024
-LOCAL_ASR_FREE_MB = 3 * 1024
+#: 最低 4GB 总显存 / 2GB 空闲显存即可直接放行本地 GPT-SoVITS（老 4GB 显卡也可运行）；
+#: 若用户显式选择本地后端但硬件不达标，仍强制尝试运行，仅在实际启动/运行失败时再回退豆包云。
+LOCAL_BOTH_FREE_MB = 2 * 1024
+LOCAL_ASR_TOTAL_MB = 4 * 1024
+LOCAL_ASR_FREE_MB = 2 * 1024
 
 #: 显卡标称显存与实际可用总量之间的容差（MiB）：驱动会预留一小段显存，
 #: 8GB 卡常见报告 8151 / 8188 MiB（RTX 5060 Laptop 实测 8151），6GB 卡也会

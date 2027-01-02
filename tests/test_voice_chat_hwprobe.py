@@ -124,9 +124,10 @@ def test_parse_nvidia_smi_garbage_returns_none(text):
 
 @pytest.mark.parametrize("name,vram_mb,expected", [
     ("NVIDIA GeForce RTX 5060 Laptop GPU", 8188, True),
-    ("NVIDIA GeForce RTX 3060", 6144, True),     # 6GB 恰在阈值上
-    ("NVIDIA GeForce RTX 3060", 6143, False),    # 差 1MiB 不算
-    ("NVIDIA GeForce GTX 1650", 4096, False),
+    ("NVIDIA GeForce RTX 3060", 6144, True),
+    ("NVIDIA GeForce RTX 3060", 6143, True),
+    ("NVIDIA GeForce GTX 1650", 4096, True),     # 4GB 恰在最低阈值上
+    ("NVIDIA GeForce GTX 1650", 4095, False),    # 低于 4GB 门槛
     ("NVIDIA GeForce RTX 4090", 24564, True),
     ("AMD Radeon RX 7900 XTX", 24560, False),    # 显存再大也非 NVIDIA
     ("Intel(R) UHD Graphics", 128, False),
