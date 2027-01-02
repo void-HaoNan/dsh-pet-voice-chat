@@ -309,7 +309,8 @@ def test_hw_recommendation_label_shows_gpu_when_cached(page_factory):
     assert "检测到" in text
     assert "RTX 5060" in text
     assert "8GB" in text
-    assert "推荐本地 GPT-SoVITS v5" in text
+    assert "支持本地 GPT-SoVITS v5" in text
+    assert "4GB" in text
     assert page.hw_guide_btn.text() == "安装指引"
 
 

@@ -628,7 +628,21 @@ class PluginCard(QFrame):
                 self.diagnostics_label.setWordWrap(True)
                 main.addWidget(self.diagnostics_label)
 
+        outer.addLayout(main, 1)
+
+        # 与功能页一致：总开关与插件功能开关全部贴在卡片最右边，右缘对齐。
+        self.enabled_toggle = ToggleSwitch(self)
+        self.enabled_toggle.setObjectName(f"pluginEnabled_{self.plugin_id}")
+        self.enabled_toggle.setAccessibleName(f"启用插件：{name}")
+        self.enabled_toggle.setChecked(bool(self.status.get("enabled")))
+        self.enabled_toggle.toggled.connect(self._emit_enabled)
+        outer.addWidget(
+            self.enabled_toggle, 0,
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+
+        # 动作按钮栏挂在整卡宽度下，右缘与总开关、功能开关严格对齐。
         foot = QHBoxLayout()
+        foot.setContentsMargins(0, 0, 0, 0)
         foot.setSpacing(8)
         foot.addStretch(1)
 
@@ -667,18 +681,7 @@ class PluginCard(QFrame):
         self.settings_button.clicked.connect(lambda _=False: self._emit_open_settings())
         actions_host.add(self.settings_button)
         foot.addWidget(actions_host, 0)
-        main.addLayout(foot)
-        outer.addLayout(main, 1)
-
-        # 与功能页一致：总开关与插件功能开关全部贴在卡片最右边，右缘对齐。
-        self.enabled_toggle = ToggleSwitch(self)
-        self.enabled_toggle.setObjectName(f"pluginEnabled_{self.plugin_id}")
-        self.enabled_toggle.setAccessibleName(f"启用插件：{name}")
-        self.enabled_toggle.setChecked(bool(self.status.get("enabled")))
-        self.enabled_toggle.toggled.connect(self._emit_enabled)
-        outer.addWidget(
-            self.enabled_toggle, 0,
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        root_layout.addLayout(foot, 0)
         for feature in features:
             feature_id = str(feature.get("id") or "").strip()
             widget = QWidget(self)

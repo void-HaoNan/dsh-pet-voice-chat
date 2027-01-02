@@ -46,11 +46,11 @@ class _StubConfig:
 
 def test_format_gpu_cache_states():
     assert "尚未检测" in env_mod.format_gpu_cache(_StubConfig({}))
-    assert "推荐本地" in env_mod.format_gpu_cache(_StubConfig({
+    assert "支持本地语音合成" in env_mod.format_gpu_cache(_StubConfig({
         "voice_chat_hw_gpu_name": "NVIDIA GeForce RTX 4060",
         "voice_chat_hw_vram_mb": 8192,
     }))
-    assert "建议使用云端" in env_mod.format_gpu_cache(_StubConfig({
+    assert "回退豆包云" in env_mod.format_gpu_cache(_StubConfig({
         "voice_chat_hw_gpu_name": "Intel UHD Graphics",
         "voice_chat_hw_vram_mb": 1024,
     }))
@@ -66,7 +66,7 @@ def test_format_gpu_result_handles_failures_and_unknowns():
     assert "nvidia-smi 缺失" in env_mod.format_gpu_result({"ok": False, "error": "nvidia-smi 缺失"})
     assert "检测失败" in env_mod.format_gpu_result("bad")
     assert "未检测到可用显卡" in env_mod.format_gpu_result({"gpu_name": "", "vram_mb": 0})
-    assert "推荐本地" in env_mod.format_gpu_result({
+    assert "支持本地语音合成" in env_mod.format_gpu_result({
         "gpu_name": "NVIDIA GeForce RTX 4060", "vram_mb": 8192,
         "local_recommended": True,
     })

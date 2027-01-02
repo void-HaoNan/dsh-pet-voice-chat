@@ -151,6 +151,7 @@ class PluginSettingsDialog(QDialog):
         self.title_label = None
         self.signature_badge = None
         self.state_badge = None
+        self.header_activate_button = None
         self.restart_button = None
         self.close_button = None
         self.uninstall_button = None
@@ -329,6 +330,16 @@ class PluginSettingsDialog(QDialog):
         head_text.addLayout(title_row)
         header.addLayout(head_text, 1)
 
+        self.header_activate_button = QPushButton("输入激活码…", self)
+        self.header_activate_button.setObjectName("pluginSettingsActivateButton")
+        self.header_activate_button.setAutoDefault(False)
+        self.header_activate_button.setDefault(False)
+        self.header_activate_button.setToolTip("输入离线激活码以立即激活永久买断授权")
+        self.header_activate_button.clicked.connect(
+            lambda _checked=False: self._open_activation())
+        header.addWidget(self.header_activate_button, 0, Qt.AlignmentFlag.AlignTop)
+        self._sync_header_activate_button()
+
         self.restart_button = QPushButton("重启插件", self)
         self.restart_button.setObjectName("pluginSettingsRestartButton")
         self.restart_button.setAutoDefault(False)
@@ -336,6 +347,7 @@ class PluginSettingsDialog(QDialog):
         self.restart_button.setToolTip("重新加载插件运行态（已保存的设置会保留）")
         self.restart_button.clicked.connect(lambda _checked=False: self._restart_plugin())
         header.addWidget(self.restart_button, 0, Qt.AlignmentFlag.AlignTop)
+        self._sync_header_activate_button()
         self._sync_restart_button()
 
         self.close_button = QPushButton("关闭", self)
@@ -452,36 +464,23 @@ class PluginSettingsDialog(QDialog):
         self._license_layout.addWidget(self.license_detail)
 
         action_domain = self._action_domain()
-        state = self.license.get("state")
         show_trial = bool(
             action_domain is not None and self.license.get("can_start_trial"))
-        show_activate = bool(
-            action_domain is not None
-            and state in ("trial", "expired")
-            and self.license.get("can_activate"))
-        if show_trial or show_activate:
+        if show_trial:
             buttons_widget = QWidget(self.license_card)
             buttons = QHBoxLayout(buttons_widget)
             buttons.setContentsMargins(0, 0, 0, 0)
             buttons.setSpacing(8)
-            if show_trial:
-                self.trial_button = QPushButton(
-                    f"开始 {format_duration(self.license['trial_seconds'])}试用", buttons_widget)
-                self.trial_button.setObjectName("pluginTrialButton")
-                self.trial_button.setAutoDefault(False)
-                self.trial_button.setDefault(False)
-                self.trial_button.clicked.connect(lambda _checked=False: self._start_trial())
-                buttons.addWidget(self.trial_button)
-            if show_activate:
-                self.activate_button = QPushButton("输入激活码…", buttons_widget)
-                self.activate_button.setObjectName("pluginActivateButton")
-                self.activate_button.setAutoDefault(False)
-                self.activate_button.setDefault(state == "expired")
-                self.activate_button.clicked.connect(
-                    lambda _checked=False: self._open_activation())
-                buttons.addWidget(self.activate_button)
+            self.trial_button = QPushButton(
+                f"开始 {format_duration(self.license['trial_seconds'])}试用", buttons_widget)
+            self.trial_button.setObjectName("pluginTrialButton")
+            self.trial_button.setAutoDefault(False)
+            self.trial_button.setDefault(False)
+            self.trial_button.clicked.connect(lambda _checked=False: self._start_trial())
+            buttons.addWidget(self.trial_button)
             buttons.addStretch(1)
             self._license_layout.addWidget(buttons_widget)
+        self._sync_header_activate_button()
         self._sync_timer()
 
     def _build_fields(self) -> None:
@@ -940,6 +939,21 @@ class PluginSettingsDialog(QDialog):
         self._repolish(self.message_label)
         self.message_label.show()
 
+    def _sync_header_activate_button(self) -> None:
+        if self.header_activate_button is None:
+            self.activate_button = None
+            return
+        action_domain = self._action_domain()
+        state = self.license.get("state") if isinstance(self.license, Mapping) else None
+        can_activate = bool(
+            self.license is not None
+            and action_domain is not None
+            and state != "licensed"
+            and self.license.get("can_activate", True)
+        )
+        self.header_activate_button.setVisible(can_activate)
+        self.activate_button = self.header_activate_button if can_activate else None
+
     def _sync_restart_button(self) -> None:
         if self.restart_button is None:
             return
@@ -1038,7 +1052,13 @@ class PluginSettingsDialog(QDialog):
             if cache_key not in statuses_cache:
                 statuses_cache[cache_key] = self._read_action_status(domain)
             text = str(statuses_cache[cache_key].get(entry["field"]["key"], ""))
+            prev_text = str(entry.get("last_status_text") or "")
+            prev_tone = self._action_status_tone(prev_text)
+            new_tone = self._action_status_tone(text)
+            entry["last_status_text"] = text
             self._apply_action_status_ui(entry, text)
+            if prev_tone == "busy" and new_tone in ("ok", "error") and text:
+                self._show_message(text, tone=new_tone)
 
     def _poll_status(self) -> None:
         """可见期间周期刷新动作状态与运行摘要（不重建控件，避免打断输入）。"""
@@ -1087,6 +1107,7 @@ class PluginSettingsDialog(QDialog):
             self.state_badge.setProperty("tone", state_tone)
             self.state_badge.setToolTip(plugin_state_tooltip(self.status))
             self._repolish(self.state_badge)
+        self._sync_header_activate_button()
         self._sync_restart_button()
 
     # ------------------------------------------------------------ 交互

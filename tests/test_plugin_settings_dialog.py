@@ -210,7 +210,12 @@ def test_dialog_header_license_not_started_and_start_trial():
         assert dlg.trial_button is not None
         assert dlg.trial_button.text() == "开始 30 秒试用"
         assert dlg.trial_button.objectName() == "pluginTrialButton"
-        assert dlg.activate_button is None
+        # 激活码入口常驻顶栏：未开始试用时也无需先点 30 秒试用即可直接激活
+        assert dlg.activate_button is not None
+        assert dlg.activate_button is dlg.header_activate_button
+        assert dlg.activate_button.objectName() == "pluginSettingsActivateButton"
+        assert dlg.activate_button.text() == "输入激活码…"
+        assert dlg.activate_button.isHidden() is False
         assert dlg.findChild(SettingRow, "settingRow_plugin/dsh-pet-live/0/enabled") is not None
         assert dlg.message_label.isHidden() is True
 

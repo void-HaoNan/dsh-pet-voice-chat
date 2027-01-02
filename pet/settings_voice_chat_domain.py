@@ -349,8 +349,12 @@ class ServiceStatusBanner(QWidget):
 
 
 # ---------------------------------------------------------------- 识别/合成小节装配
-#: 语音识别：主视线只留引擎与语言；服务/目录类低频项收进折叠。
-ASR_PRIMARY_ROW_KEYS = ("voice_chat_asr_backend", "voice_chat_asr_language")
+#: 语音识别：主视线留引擎、语言与豆包云密钥（选本地识别时自动隐藏）；服务/目录类低频项收进折叠。
+ASR_PRIMARY_ROW_KEYS = (
+    "voice_chat_asr_backend",
+    "voice_chat_asr_language",
+    "voice_chat_asr_doubao_key",
+)
 ASR_EXTRA_ROW_KEYS = (
     "voice_chat_asr_url",
     "voice_chat_asr_service_dir",

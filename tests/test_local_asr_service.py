@@ -55,7 +55,14 @@ def write_status(path, **payload):
 
 
 def read_status(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    for attempt in range(10):
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            if attempt == 9:
+                raise
+            time.sleep(0.01)
+    return {}
 
 
 def healthy_probe(_url):

@@ -65,11 +65,11 @@ def format_gpu_cache(config) -> str:
     if vram_mb < 0 and not name:
         return "显卡：尚未检测（启用语音对话后自动探测，或点「重新检测」）"
     if not name:
-        return "显卡：未检测到可用显卡（本地语音合成建议使用云端）"
+        return "显卡：未检测到可用显卡（仍可手动尝试本地语音合成，无法运行时再回退豆包云）"
     vram_text = f"，显存 {vram_mb} MB" if vram_mb > 0 else ""
     if recommend_local(name, vram_mb):
-        return f"显卡：{name}{vram_text}（推荐本地语音合成）"
-    return f"显卡：{name}{vram_text}（本地合成可能较慢，建议使用云端）"
+        return f"显卡：{name}{vram_text}（支持本地语音合成，最低 4GB 显存）"
+    return f"显卡：{name}{vram_text}（低于 4GB 推荐显存；仍可手动尝试本地合成，无法运行时再回退豆包云）"
 
 
 def format_gpu_result(result) -> str:
@@ -88,12 +88,12 @@ def format_gpu_result(result) -> str:
     except (TypeError, ValueError, OverflowError):
         vram_mb = 0
     if not name:
-        return "显卡：未检测到可用显卡（本地语音合成建议使用云端）"
+        return "显卡：未检测到可用显卡（仍可手动尝试本地语音合成，无法运行时再回退豆包云）"
     vram_text = f"，显存 {vram_mb} MB" if vram_mb > 0 else ""
     recommended = bool(result.get("local_recommended")) or recommend_local(name, vram_mb)
     if recommended:
-        return f"显卡：{name}{vram_text}（推荐本地语音合成）"
-    return f"显卡：{name}{vram_text}（本地合成可能较慢，建议使用云端）"
+        return f"显卡：{name}{vram_text}（支持本地语音合成，最低 4GB 显存）"
+    return f"显卡：{name}{vram_text}（低于 4GB 推荐显存；仍可手动尝试本地合成，无法运行时再回退豆包云）"
 
 
 def _existing_dir(path) -> Path | None:
