@@ -454,10 +454,11 @@ class VoiceChatSettingsPage(QWidget):
         )
         return SettingRow(
             "model_api_doubao_key",
-            "豆包语音 API Key",
-            "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份密钥（填任意一处即复用）。" + SECRET_HINT,
+            "豆包 API Key",
+            "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份凭据（填任意一处即复用）。" + SECRET_HINT,
             box,
             parent,
+            form=True,
         )
 
     # ------------------------------------------------------------ 布局装配
@@ -549,7 +550,7 @@ class VoiceChatSettingsPage(QWidget):
                       "豆包云免安装；本地识别需先备好模型，不用云凭据。",
                       self.asr_backend_select),
             self._row("voice_chat_asr_doubao_key", "豆包 API Key",
-                      "仅在使用豆包云识别时显示；与「模型与 API」及语音合成共用同一份密钥。" + SECRET_HINT,
+                      "仅在使用豆包云识别时显示；与「模型与 API」及语音合成共用同一份凭据。" + SECRET_HINT,
                       asr_secret_box),
             self._row("voice_chat_asr_url", "识别服务地址",
                       "本地识别服务地址；豆包云不用填。",

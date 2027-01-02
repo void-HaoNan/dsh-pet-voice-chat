@@ -99,10 +99,11 @@ def _build_standalone_doubao_row(content: QWidget) -> SettingRow:
     row_layout.addWidget(clear_btn)
     return SettingRow(
         "model_api_doubao_key",
-        "豆包语音 API Key",
-        "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份密钥，只存系统凭据库。",
+        "豆包 API Key",
+        "用于豆包云语音识别与语音合成；与「语音对话」页共用同一份凭据，只存系统凭据库。",
         box,
         content,
+        form=True,
     )
 
 
