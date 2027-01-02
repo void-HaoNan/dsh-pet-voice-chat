@@ -119,7 +119,7 @@ flowchart LR
 - **CI**：`.github/workflows/pr-test.yml`（Windows 单端：ruff + `scripts/ci_shards.py` 四片 + webm 生命周期）与 `.github/workflows/build-windows.yml`（`v*` tag 推送发布 GitHub Release 并把 `update.json` 提交回 `master`；手动 dispatch 只构建不发布）。
 - **角色帧序列不随包**：`frameseq`（~1.4 GB 无损 WebP）由设置页按 `packs-index.json` 分件下载，安装包只带源 webm 视频（~54 MB 回退）；产物上限 `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`。
 - 冻结自检：`<exe> --self-check [--self-check-out report.json]` 检查冻结进程内关键 import、随包资源与 ffmpeg。
-- 产物门禁：`scripts/verify_bundle_runtime.py`、`scripts/audit_dist.py`、`scripts/release_gate.py`、`scripts/verify_installer.ps1`；策略与依赖分层见 [docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md](docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md)，构建细节见 [docs/ONEDIR_PACKAGING.md](docs/ONEDIR_PACKAGING.md)。
+- 产物门禁：`scripts/verify_bundle_runtime.py`、`scripts/audit_dist.py`、`scripts/release_gate.py`、`scripts/verify_installer.ps1`；构建细节与依赖分层见 [docs/ONEDIR_PACKAGING.md](docs/ONEDIR_PACKAGING.md)。
 - 合规与许可：[PRIVACY.md](PRIVACY.md)、[TRADEMARK.md](TRADEMARK.md)、[THIRD_PARTY_BUNDLE.md](THIRD_PARTY_BUNDLE.md)、[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)、[LICENSE](LICENSE)。
 
 ---

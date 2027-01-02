@@ -320,25 +320,21 @@ classDiagram
   hint text lives in the 「?」 popover (`SettingRow.hint_label` stays hidden, `text()` keeps
   the full copy for search/lint/screen readers). The chat-model section uses
   `SettingRow(form=True)` wizard-style rows.
-- **Packaging / updates**: read `docs/ONEDIR_PACKAGING.md` and
-  `docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md` before touching build scripts, bundled
-  modules, updater channels, installer or release gates. Current release line: Windows
-  only (`release` variant = `dsh-pet-voice-chat.exe`, `pet/__init__.py::__version__` =
-  `0.1.1`); `scripts/build_release.ps1` is the single release entry (build → sign
+- **Packaging / updates**: read `docs/ONEDIR_PACKAGING.md` before touching build scripts,
+  bundled modules, updater channels, installer or release gates. Current release line:
+  Windows only (`release` variant = `dsh-pet-voice-chat.exe`, `pet/__init__.py::__version__`
+  = `0.1.3`); `scripts/build_release.ps1` is the single release entry (build → sign
   placeholder → portable zip → Inno Setup installer → `verify_installer.ps1` →
   `gen_update_manifest.py`); CI is `.github/workflows/pr-test.yml` +
   `build-windows.yml` (default branch `master`; `v*` tag publishes the GitHub Release and
-  commits `update.json` back to `master`, updater reads jsDelivr `@master/update.json`);
+  syncs `update.json` back to `master`);
   `frameseq` is not bundled (downloaded as character pack parts;
   `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`); frozen `--self-check`
   (`packaging/frozen_selfcheck.py`) is exercised by the installer smoke and CI; a version
   bump must sync `pet/__init__.py::__version__`, `packaging/dsh-pet-voice-chat.iss`
   default `MyAppVersion`, and README.
-- **Domain vocabulary**: `CONTEXT.md`. **Local engine guides**:
-  `LOCAL-ASR-安装指引.md`, `GPT-SOVITS-安装指引.md` (opened from in-app buttons).
-- **Technical references**: `docs/ADDING-A-TTS-PROVIDER.md`,
-  `docs/AGENT_LINK_PROTOCOL.md`, `docs/DSH-REQUEST-EVENT-CATALOG.md`,
-  `docs/NETWORK-PROXY-AND-VPN-2026-09-22.md`, `docs/WINDOW_PY_SPLIT_GUIDE.md`.
+- **Local engine guides**: `LOCAL-ASR-安装指引.md`, `GPT-SOVITS-安装指引.md` (opened from
+  in-app buttons). **Release smoke**: `docs/RELEASE_SMOKE_CHECKLIST.md`.
 - **Compliance**: `PRIVACY.md`, `TRADEMARK.md`, `THIRD_PARTY_NOTICES.md`,
   `THIRD_PARTY_BUNDLE.md` are packaged/validated by the release gate; keep them in sync with
   bundled assets and dependencies.
