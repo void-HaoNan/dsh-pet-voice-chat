@@ -105,6 +105,7 @@ class WeightSyncedTts:
         self._sync_lock = threading.Lock()
         self._sync_done = threading.Event()
         self._sync_thread: threading.Thread | None = None
+        self._synced_ok = False
         self._start_sync()
 
     def _start_sync(self) -> None:
@@ -113,13 +114,13 @@ class WeightSyncedTts:
                 return
             def worker():
                 try:
-                    sync_gpt_sovits_weights(
+                    self._synced_ok = bool(sync_gpt_sovits_weights(
                         self._weights_url,
                         self._gpt_path,
                         self._sovits_path,
                         timeout=self._timeout,
                         log_fn=self._log_fn,
-                    )
+                    ))
                 finally:
                     self._sync_done.set()
 
@@ -142,6 +143,18 @@ class WeightSyncedTts:
     def _wait_synced(self):
         if not self._sync_done.is_set():
             self._sync_done.wait(timeout=self._timeout + 0.5)
+        if not self._synced_ok:
+            # 启动初期 api_v2 尚未监听时会首次同步失败；服务就绪后在首次合成前重试一次，
+            # 确保用户配置的自定义权重一定生效。
+            with self._sync_lock:
+                if not self._synced_ok:
+                    self._synced_ok = bool(sync_gpt_sovits_weights(
+                        self._weights_url,
+                        self._gpt_path,
+                        self._sovits_path,
+                        timeout=self._timeout,
+                        log_fn=self._log_fn,
+                    ))
 
     def __getattr__(self, name):
         inner = self.__dict__.get("_inner")

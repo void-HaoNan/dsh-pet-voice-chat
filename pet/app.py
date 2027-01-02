@@ -264,7 +264,14 @@ class _UpdateBridge(_BackgroundResult):
             instance = getattr(owner, "instance", None) if owner is not None else None
             open_settings = getattr(instance, "open_modern_settings", None)
             if callable(open_settings):
-                QTimer.singleShot(0, lambda: open_settings(initial_page="更新"))
+                def _open_and_sync(rel=dict(release)) -> None:
+                    open_settings(initial_page="更新")
+                    dialog = getattr(instance, "_modern_settings_dialog", None)
+                    page = getattr(dialog, "update_page", None) if dialog is not None else None
+                    apply_fn = getattr(page, "apply_checked_release", None)
+                    if callable(apply_fn):
+                        apply_fn(rel)
+                QTimer.singleShot(0, _open_and_sync)
 
 
 # 批5.2 §③.7：多窗日志用 [slot-N] 前缀区分。单进程多窗共享一份日志文件，
@@ -2566,9 +2573,17 @@ class AppShell:
         config = self.config
 
         def worker() -> None:
+            cache_dir = getattr(config, "dir", None)
             try:
+                updater.load_tools_links_cache(cache_dir)
                 result = update_settings.run_startup_update_check(
                     config=config, fetcher=fetcher)
+                if fetcher is None:
+                    release = result.get("release") if isinstance(result, dict) else None
+                    if isinstance(release, dict) and release.get("links"):
+                        updater.sync_tools_links(release.get("links"), cache_dir=cache_dir)
+                    else:
+                        updater.refresh_tools_links(cache_dir=cache_dir)
             except Exception as exc:
                 logging.exception("启动更新检查失败")
                 result = {
@@ -2826,6 +2841,14 @@ class AppShell:
                 logging.exception("语音服务错误通知失败")
         logging.warning("[voice-error/%s] %s", source, message)
         text = str(message or "")
+        if (source == "tts"
+                and self._resolved_tts_backend() == "gpt_sovits"
+                and bool(self.config.get("voice_chat_tts_autostart", True))
+                and any(k in text for k in ("10061", "连接失败", "连接被拒", "暂未就绪"))):
+            try:
+                self._ensure_tts_service_manager().ensure_running()
+            except Exception:
+                logging.debug("TTS 断连自动拉起失败", exc_info=True)
         if source in ("asr", "tts"):
             try:
                 self._maybe_schedule_voice_fallback_dialog(error_text=text)
@@ -5970,6 +5993,11 @@ class AppShell:
         def worker() -> None:
             try:
                 release = updater.latest_release()
+                if isinstance(release, dict) and not release.get("links"):
+                    updater.refresh_tools_links(cache_dir=getattr(self.config, "dir", None))
+                elif isinstance(release, dict) and release.get("links"):
+                    updater.sync_tools_links(
+                        release.get("links"), cache_dir=getattr(self.config, "dir", None))
             except Exception as exc:
                 # 后台线程异常必须收口回 GUI，否则更新提示永远停在
                 # 「正在检查更新」（审查 P1-01）

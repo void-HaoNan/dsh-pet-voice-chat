@@ -541,5 +541,45 @@ def test_default_probe_uses_real_tcp_connect(tmp_path):
     assert manager.probe() is False
 
 
+def test_dead_owned_process_is_detected_and_respawned(tmp_path):
+    """自有 GPT-SoVITS 子进程意外退出后，status 应降回 stopped 且 ensure_running 必须重拉。"""
+    service_dir = make_service_dir(tmp_path)
+    procs: list[FakeProc] = []
+    ready = {"value": False}
+
+    def fake_popen(cmd, **kwargs):
+        proc = FakeProc(pid=5000 + len(procs))
+        procs.append(proc)
+        ready["value"] = True
+        return proc
+
+    manager = make_manager(
+        tmp_path, service_dir,
+        probe=lambda: ready["value"],
+        popen=fake_popen,
+        ready_timeout_s=5.0,
+        poll_interval_s=0.01,
+    )
+    try:
+        manager.ensure_running()
+        wait_state(manager, "running")
+        assert len(procs) == 1
+        assert manager.status()["owned"] is True
+
+        # 模拟运行中途子进程意外退出
+        procs[0].returncode = 1
+        ready["value"] = False
+        assert manager.status()["state"] == "stopped"
+        assert manager.status()["owned"] is False
+
+        # 再次 ensure_running 不得被 _busy() 拦掉，必须拉起新进程
+        manager.ensure_running()
+        wait_state(manager, "running")
+        assert len(procs) == 2
+        assert manager.status()["pid"] == 5001
+    finally:
+        manager.stop_owned()
+
+
 # 纯逻辑核心层（无 Qt）：快门禁 pytest -m core（2026-12-18 分层）
 pytestmark = pytest.mark.core

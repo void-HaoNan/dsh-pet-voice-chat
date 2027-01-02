@@ -116,6 +116,21 @@ class TtsStream:
                 self._chunks_closed = True
 
 
+def _has_speakable_text(text: str) -> bool:
+    """文本至少包含一个字母、数字或汉字/假名等可发音字符；纯标点/空白直接跳过。"""
+    return any(ch.isalnum() for ch in str(text or ""))
+
+
+def _is_connection_refused(exc: BaseException) -> bool:
+    if isinstance(exc, ConnectionRefusedError):
+        return True
+    reason = getattr(exc, "reason", None)
+    if isinstance(reason, ConnectionRefusedError):
+        return True
+    text = f"{exc} {reason or ''}"
+    return "10061" in text or "refused" in text.lower()
+
+
 class GptSovitsLocalTts:
     """本地 GPT-SoVITS api_v2 流式（外部服务，桌宠只是 HTTP 客户端）。"""
 
@@ -161,6 +176,8 @@ class GptSovitsLocalTts:
                 pass
 
     def open_stream(self, text: str, plan: dict | None = None) -> TtsStream:
+        if not _has_speakable_text(text):
+            return TtsStream(StreamFormat(32000, 1, 16), iter(()))
         plan = plan or {}
         payload = {
             "text": text,
@@ -185,6 +202,10 @@ class GptSovitsLocalTts:
         try:
             resp = _open_url(req, self._timeout)
         except (urllib.error.URLError, OSError) as exc:
+            if _is_connection_refused(exc):
+                raise TtsUnavailable(
+                    "GPT-SoVITS 本地服务暂未就绪（连接被拒；若刚启动请稍候几秒，系统会自动拉起）"
+                ) from exc
             raise TtsUnavailable(f"GPT-SoVITS 连接失败：{exc}") from exc
         try:
             header = resp.read(44)

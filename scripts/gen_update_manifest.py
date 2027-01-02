@@ -29,6 +29,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REPO = "void-HaoNan/dsh-pet-voice-chat"
+DEFAULT_QUARK_PAN_URL = "https://pan.quark.cn/s/4a7147c3e6e6?pwd=Y9mg"
+DEFAULT_DEEPSEEK_WEB_URL = "https://chat.deepseek.com/"
 DEFAULT_OUTPUT = "update.json"
 INSTALLER_NAME = "dsh-pet-voice-chat-setup.exe"
 PORTABLE_NAME = "dsh-pet-voice-chat-portable.zip"
@@ -120,6 +122,11 @@ def build_manifest(
         "version": version,
         "html_url": f"https://github.com/{repo}/releases/tag/{tag}",
         "notes": notes,
+        "links": {
+            "github_url": f"https://github.com/{repo}",
+            "quark_pan_url": DEFAULT_QUARK_PAN_URL,
+            "deepseek_web_url": DEFAULT_DEEPSEEK_WEB_URL,
+        },
         "assets": assets,
     }
 

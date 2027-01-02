@@ -24,6 +24,7 @@ from .quick_launch import add_quick_launch_menu, configured_quick_apps
 from .shared import (
     QUARK_PAN_URL,
     REPO_URL,
+    get_tools_link,
     add_action,
     add_agent_link_menu,
     add_autostart,
@@ -271,7 +272,7 @@ def _build_github(menu, _pet):
         menu,
         "GitHub 项目页",
         "web",
-        lambda: QDesktopServices.openUrl(QUrl(REPO_URL)),
+        lambda: QDesktopServices.openUrl(QUrl(get_tools_link("github_url") or REPO_URL)),
         close_on_trigger=True,
     )
 
@@ -281,7 +282,7 @@ def _build_quark(menu, _pet):
         menu,
         "夸克网盘下载",
         "download",
-        lambda: QDesktopServices.openUrl(QUrl(QUARK_PAN_URL)),
+        lambda: QDesktopServices.openUrl(QUrl(get_tools_link("quark_pan_url") or QUARK_PAN_URL)),
         close_on_trigger=True,
     )
 

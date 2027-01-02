@@ -371,5 +371,56 @@ def test_local_stream_requests_token_streaming_mode(monkeypatch):
     assert captured["body"]["streaming_mode"] == 3
 
 
+def test_local_stream_skips_punctuation_only_text_and_formats_connection_refused(monkeypatch):
+    """纯标点文本不发往 /tts（防 GPT-SoVITS 报 ValueError）；10061 转可读中文提示。"""
+    called = []
+
+    def fail_open(req, timeout=None):
+        called.append(req.full_url)
+        raise urllib.error.URLError(ConnectionRefusedError(10061, "Connection refused"))
+
+    monkeypatch.setattr(tts_mod, "_open_url", fail_open)
+    tts = GptSovitsLocalTts(ref_audio="x.wav")
+    assert list(tts.open_stream("。...！～   ")) == []
+    assert called == []
+
+    with pytest.raises(TtsUnavailable) as exc_info:
+        tts.open_stream("你好")
+    assert "暂未就绪" in str(exc_info.value)
+
+
+def test_weight_synced_tts_retries_sync_after_boot_failure(monkeypatch):
+    """启动阶段 10061 导致权重同步失败后，首次 open_stream 前必须重试同步。"""
+    from pet.tts import weights_sync
+
+    weights_sync.reset_weight_sync_cache()
+    calls = []
+
+    def fake_sync(url, gpt_path="", sovits_path="", **kwargs):
+        calls.append((url, gpt_path, sovits_path))
+        return len(calls) >= 2
+
+    class _Inner:
+        def open_stream(self, text, plan=None):
+            return f"stream:{text}"
+
+    monkeypatch.setattr(weights_sync, "sync_gpt_sovits_weights", fake_sync)
+    proxy = weights_sync.WeightSyncedTts(
+        _Inner(), url="http://127.0.0.1:9880", gpt_path="a.ckpt", sovits_path="b.pth"
+    )
+    proxy._sync_done.wait(timeout=2.0)
+    assert len(calls) == 1
+    assert proxy._synced_ok is False
+
+    out = proxy.open_stream("你好")
+    assert out == "stream:你好"
+    assert len(calls) == 2
+    assert proxy._synced_ok is True
+
+    # 已成功同步后不再重复同步
+    proxy.open_stream("再见")
+    assert len(calls) == 2
+
+
 # 纯逻辑核心层（无 Qt）：快门禁 pytest -m core（2026-12-18 分层）
 pytestmark = pytest.mark.core
