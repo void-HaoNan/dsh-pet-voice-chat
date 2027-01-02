@@ -29,6 +29,7 @@ param(
     [switch]$SkipBuild,
     [switch]$SkipInstaller,
     [switch]$SkipSmoke,
+    [switch]$SkipDesktopSync,
     [string]$NotesFile = ''
 )
 
@@ -98,6 +99,11 @@ if ($NotesFile) { $manifestArgs += @('--notes-file', $NotesFile) }
 if ($LASTEXITCODE -ne 0) { throw "[release] gen_update_manifest failed: $LASTEXITCODE" }
 & python scripts\gen_update_manifest.py --check --dist dist-onedir
 if ($LASTEXITCODE -ne 0) { throw '[release] update.json check failed' }
+
+if (-not $SkipInstaller -and -not $SkipDesktopSync -and $env:GITHUB_ACTIONS -ne 'true') {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File scripts\sync_desktop_release.ps1 -Version $Version -DistDir (Join-Path $root 'dist-onedir')
+    if ($LASTEXITCODE -ne 0) { throw "[release] sync_desktop_release failed: $LASTEXITCODE" }
+}
 
 Write-Host '[release] done.'
 Write-Host "  exe:       $exe"
