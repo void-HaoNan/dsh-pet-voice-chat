@@ -333,6 +333,12 @@ classDiagram
   (`packaging/frozen_selfcheck.py`) is exercised by the installer smoke and CI; a version
   bump must sync `pet/__init__.py::__version__`, `packaging/dsh-pet-voice-chat.iss`
   default `MyAppVersion`, and README.
+- **Desktop release package sync (mandatory on every update release)**: after every
+  release build or tag push (`v<version>`), run `scripts/sync_desktop_release.ps1`
+  (invoked automatically at the end of local `scripts/build_release.ps1`, or run with
+  `-FromRelease` after CI publishes a `v<version>` GitHub Release) so the user's Desktop
+  folder is renamed to `桌宠更新包V<version>` and always contains a SHA256-verified copy of
+  `dsh-pet-voice-chat-setup.exe` (+ `SHA256SUMS.txt`).
 - **Local engine guides**: `LOCAL-ASR-安装指引.md`, `GPT-SOVITS-安装指引.md` (opened from
   in-app buttons). **Release smoke**: `docs/RELEASE_SMOKE_CHECKLIST.md`.
 - **Compliance**: `PRIVACY.md`, `TRADEMARK.md`, `THIRD_PARTY_NOTICES.md`,

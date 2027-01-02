@@ -33,5 +33,6 @@
 ## 5. 发布与版本卫生
 
 - [ ] 若改动主程序发版：同步检查 `pet/__init__.py::__version__`、`packaging/dsh-pet-voice-chat.iss` 与 `README.md`。
+- [ ] 发版完成后，确认桌面更新包文件夹已按版本号重命名为 `桌宠更新包V<版本号>`，且内含通过 SHA-256 校验的最新 `dsh-pet-voice-chat-setup.exe`（通过 `scripts/sync_desktop_release.ps1` 或 `-FromRelease` 自动同步）。
 - [ ] 若改动插件包：必须递增插件版本号（遵循不可变发布产物原则），重新 Ed25519 签名并检验 `signature_verified=True`。
 - [ ] GitHub Actions `PR Test` 全绿后再合入 `master`。

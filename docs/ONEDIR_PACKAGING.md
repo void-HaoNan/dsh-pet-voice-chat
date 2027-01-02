@@ -65,7 +65,8 @@ Windows 构建脚本（`scripts/build_onedir.ps1`）的 `--hidden-import` 与 `s
 ### 2.2 分发与合规边界
 
 - 公开核心 MIT；私有直播插件 `dsh-pet-live` 独立仓库维护，7 天试用 + 一次性买断仅约束插件能力，不改变核心开源许可。
-- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持口径一致：`update.json` 由 `scripts/gen_update_manifest.py` 从真实产物生成（含 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`），tag 推送时随 Release 附件上传并提交回 master（更新器从 jsDelivr `@master/update.json` 拉取）；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
+- 下载源、更新清单（`update.json` / Releases）与角色素材包（`packs-index.json`）发布时保持口径一致：`update.json` 由 `scripts/gen_update_manifest.py` 从真实产物生成（含 `dsh-pet-voice-chat-setup.exe` 与 `dsh-pet-voice-chat-portable.zip` 的 `urls` / `size` / `sha256`），tag 推送时随 Release 附件上传并同步回 master（更新器直拉 `raw.githubusercontent.com` / 镜像与 jsDelivr 兜底）；角色素材页由 `pet/character_packs_page.py` 读取 `packs-index.json` 与本地已安装包。
+- **桌面更新包目录强制同步**：每次构建或推送新版本更新包时，必须执行 `scripts/sync_desktop_release.ps1`（本机跑 `scripts/build_release.ps1` 会自动触发；CI 云端发版后加 `-FromRelease` 拉取正式产物），自动将桌面现有 `桌宠更新包V*` 文件夹更名为 `桌宠更新包V<版本号>`，并在其中放入通过 SHA-256 校验的最新 `dsh-pet-voice-chat-setup.exe` 与 `SHA256SUMS.txt`。
 - 隐私/商标/第三方许可细节见根目录 `PRIVACY.md`、`TRADEMARK.md`、`THIRD_PARTY_BUNDLE.md`、`THIRD_PARTY_NOTICES.md`。
 
 ### 2.3 常见故障
