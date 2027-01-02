@@ -2,7 +2,7 @@
 
 ## 1. 构建产物与平台
 
-- **正式发行只做 Windows 10/11 x64 单平台**（决策与依赖策略见 `docs/PACKAGING_AND_DEPENDENCY_STRATEGY.md`）：CI 只构建 `release` 变体，产出 `dsh-pet-voice-chat-setup.exe`（Inno Setup 安装器）与 `dsh-pet-voice-chat-portable.zip`（便携包）。`webm-chat` / `webm` / `gif-chat` / `gif` 变体保留脚本供内部调试，不再进正式发行。
+- **正式发行只做 Windows 10/11 x64 单平台**：CI 只构建 `release` 变体，产出 `dsh-pet-voice-chat-setup.exe`（Inno Setup 安装器）与 `dsh-pet-voice-chat-portable.zip`（便携包）。`webm-chat` / `webm` / `gif-chat` / `gif` 变体保留脚本供内部调试，不再进正式发行。
 - `release` 变体 = 原 `webm-chat` 能力集（WebM 素材 + AI 聊天），但构建名统一为正式名 `dsh-pet-voice-chat`：exe 名、数据目录 `%APPDATA%\dsh-pet-voice-chat`、自启值名、日志名、安装器名同源；正式版首次启动会接管旧 webm-chat 安装包留下的 `%APPDATA%\dsh-pet-voice-chat-webm-chat` 数据目录（迁移链还包含 `dsh-pet-standalone-webm-chat` 与更早的 `dsh-pet-standalone`）。
 - 核心 onedir 由 PyInstaller 自带 CPython 运行时与依赖，不依赖系统 Python；语音 ML 运行时（faster-whisper / qwen-asr / torch / transformers 等）不随核心包分发，`requirements-voice-packs.txt` 仅用于开发环境与本地引擎调试。
 - **角色帧序列（frameseq）不随包**：帧序列是 106 段 webm 逐帧解码的无损 WebP（~2 万帧、1.4 GB），改由设置页按 `packs-index.json` 的 core/extra 分件下载；安装包只带源 webm 视频（~54 MB，未装素材包时回退播放）。`build_onedir.ps1` 用 `robocopy /XD frameseq` 暂存 `assets\characters`（暂存树 `build\bundle-assets\characters`），构建不再调用 `check_frameseq_bundle.py`（该脚本保留给打角色包时校验素材源）。产物总大小上限 `audit_dist.MAX_BUNDLE_BYTES = 700 MiB`。
