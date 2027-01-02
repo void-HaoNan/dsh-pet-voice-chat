@@ -144,6 +144,9 @@ class GptSovitsServiceManager:
             # 探测期间可能已有并发调用走完了启动流程
             if self._busy():
                 return
+            if self._state == "running" and self._owned and not self._owned_proc_alive_locked():
+                self._proc = None
+                self._log("GPT-SoVITS 自有进程已退出，准备重新拉起")
             if alive:
                 self._transition_locked("running", owned=False, pid=None, reason="")
                 return
@@ -198,10 +201,17 @@ class GptSovitsServiceManager:
     def status(self) -> dict:
         """只读内存快照（不做 TCP 探测/磁盘扫描，调用方不会被网络阻塞）。"""
         with self._lock:
+            state = self._state
+            owned = self._owned
+            pid = self._pid
+            if state == "running" and owned and not self._owned_proc_alive_locked():
+                state = "stopped"
+                owned = False
+                pid = None
             return {
-                "state": self._state,
-                "pid": self._pid,
-                "owned": self._owned,
+                "state": state,
+                "pid": pid,
+                "owned": owned,
                 "url": self._url,
                 "reason": self._reason,
                 "updated_at": self._updated_at,
@@ -221,10 +231,20 @@ class GptSovitsServiceManager:
 
     # ------------------------------------------------------------------ 内部：状态机
 
+    def _owned_proc_alive_locked(self) -> bool:
+        proc = self._proc
+        if proc is None:
+            return False
+        return _poll_exit(proc) is None
+
     def _busy(self) -> bool:
-        """启动中、或本进程持有的运行中服务 → 重入 no-op。"""
+        """启动中、或本进程持有的仍在运行的子进程 → 重入 no-op；进程已死则放行重拉。"""
         with self._lock:
-            return self._state == "starting" or (self._state == "running" and self._owned)
+            if self._state == "starting":
+                return True
+            if self._state == "running" and self._owned:
+                return self._owned_proc_alive_locked()
+            return False
 
     def _blocker_locked(self) -> str:
         """启动前校验，返回不可启动原因（空串=可以启动）。"""

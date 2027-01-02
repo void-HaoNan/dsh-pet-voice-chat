@@ -288,7 +288,10 @@ def test_repo_points_to_dsh_pet_voice_chat():
         assert "void-HaoNan/dsh-pet-voice-chat" in url
         assert "MerZlin" not in url
     # 仓库默认分支是 master：jsDelivr 的 @main 会 404（2026-12-27 实测），必须用 @master
-    assert all(url.endswith("@master/update.json") for url in updater._UPDATE_JSON_URLS)
+    assert all(
+        url.endswith(("/master/update.json", "@master/update.json"))
+        for url in updater._UPDATE_JSON_URLS
+    )
     assert not any("@main/" in url for url in updater._UPDATE_JSON_URLS)
 
 
@@ -371,3 +374,56 @@ def test_download_asset_switches_mirror_on_http_exception(tmp_path, monkeypatch)
     )
     assert path.read_bytes() == b"installer-payload"
     assert not (tmp_path / (path.name + ".part")).exists()
+
+
+def test_quark_pan_url_is_owned_and_tools_links_sync_and_cache(tmp_path, monkeypatch):
+    """夸克网盘默认指向作者专属链接；update.json 的 links 可实时同步并持久化。"""
+    import io
+
+    assert updater.QUARK_PAN_URL == "https://pan.quark.cn/s/4a7147c3e6e6?pwd=Y9mg"
+    assert updater.get_tools_link("quark_pan_url").startswith("https://pan.quark.cn/")
+    assert updater.get_tools_link("github_url") == updater.REPO_URL
+
+    # 校验远端拉取带 no-cache 且能同步 links
+    seen_headers = []
+
+    def fake_urlopen(req, *args, **kwargs):
+        seen_headers.append(dict(req.header_items()))
+        body = json.dumps({
+            "version": "0.1.3",
+            "html_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat/releases/tag/v0.1.3",
+            "links": {
+                "quark_pan_url": "https://pan.quark.cn/s/new-live-link?pwd=ABCD",
+                "github_url": "https://github.com/void-HaoNan/dsh-pet-voice-chat",
+                "deepseek_web_url": "http://insecure.example.com",  # 非 https 应被忽略
+            },
+            "assets": {},
+        }).encode("utf-8")
+        return io.BytesIO(body)
+
+    monkeypatch.setattr(updater, "trusted_urlopen", fake_urlopen)
+    try:
+        links = updater.refresh_tools_links(cache_dir=tmp_path)
+        assert links["quark_pan_url"] == "https://pan.quark.cn/s/new-live-link?pwd=ABCD"
+        assert links["deepseek_web_url"] == "https://chat.deepseek.com/"
+        assert any(
+            h.get("Cache-control") == "no-cache" or h.get("Cache-Control") == "no-cache"
+            for h in seen_headers
+        )
+        # 重置内存后可从本地缓存恢复
+        updater.sync_tools_links(updater.DEFAULT_TOOLS_LINKS)
+        assert updater.get_tools_link("quark_pan_url") == updater.QUARK_PAN_URL
+        loaded = updater.load_tools_links_cache(tmp_path)
+        assert loaded["quark_pan_url"] == "https://pan.quark.cn/s/new-live-link?pwd=ABCD"
+    finally:
+        updater.sync_tools_links(updater.DEFAULT_TOOLS_LINKS)
+
+
+def test_gen_update_manifest_includes_tools_links(tmp_path):
+    from scripts import gen_update_manifest as gum
+
+    (tmp_path / gum.INSTALLER_NAME).write_bytes(b"fake-setup")
+    manifest = gum.build_manifest(dist_dir=tmp_path, version="0.1.3", tag="v0.1.3")
+    assert manifest["links"]["quark_pan_url"] == "https://pan.quark.cn/s/4a7147c3e6e6?pwd=Y9mg"
+    assert manifest["links"]["github_url"] == "https://github.com/void-HaoNan/dsh-pet-voice-chat"
+    assert gum.check_manifest(manifest, version="0.1.3", dist_dir=tmp_path) == []

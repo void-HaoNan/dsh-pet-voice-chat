@@ -41,8 +41,19 @@ UPDATE_CHANNELS_CACHE_SCHEMA = 1
 REPO = 'void-HaoNan/dsh-pet-voice-chat'
 RELEASE_API = f'https://api.github.com/repos/{REPO}/releases/latest'
 REPO_URL = f'https://github.com/{REPO}'
-QUARK_PAN_URL = 'https://pan.quark.cn/s/68fc681ae486'
+QUARK_PAN_URL = 'https://pan.quark.cn/s/4a7147c3e6e6?pwd=Y9mg'
+DEEPSEEK_WEB_URL = 'https://chat.deepseek.com/'
+DEFAULT_TOOLS_LINKS: dict[str, str] = {
+    'github_url': REPO_URL,
+    'quark_pan_url': QUARK_PAN_URL,
+    'deepseek_web_url': DEEPSEEK_WEB_URL,
+}
+TOOLS_LINKS_CACHE_FILE = 'tools-links.json'
+_TOOLS_LINKS_LOCK = threading.Lock()
+_LIVE_TOOLS_LINKS: dict[str, str] = dict(DEFAULT_TOOLS_LINKS)
 _UPDATE_JSON_URLS = (
+    f'https://raw.githubusercontent.com/{REPO}/master/update.json',
+    f'https://gh-proxy.com/https://raw.githubusercontent.com/{REPO}/master/update.json',
     f'https://cdn.jsdelivr.net/gh/{REPO}@master/update.json',
     f'https://fastly.jsdelivr.net/gh/{REPO}@master/update.json',
     f'https://gcore.jsdelivr.net/gh/{REPO}@master/update.json',
@@ -50,6 +61,8 @@ _UPDATE_JSON_URLS = (
 _USER_AGENT = 'dsh-pet-voice-chat-updater'
 _TRUSTED_ASSET_HOSTS = {
     'github.com',
+    'api.github.com',
+    'raw.githubusercontent.com',
     'objects.githubusercontent.com',
     'github-releases.githubusercontent.com',
     'release-assets.githubusercontent.com',
@@ -84,11 +97,16 @@ def trusted_urlopen(req_or_url, *, timeout: float):
 
 
 def _fetch_json_status(url: str, timeout: float) -> tuple[str, object]:
-    """GET JSON；区分 404（源尚无该资源）与其它失败。"""
+    """GET JSON（防缓存实时拉取）；区分 404（源尚无该资源）与其它失败。"""
     try:
         req = urllib.request.Request(
             url,
-            headers={'Accept': 'application/json', 'User-Agent': _USER_AGENT},
+            headers={
+                'Accept': 'application/json',
+                'User-Agent': _USER_AGENT,
+                'Cache-Control': 'no-cache',
+                'Pragma': 'no-cache',
+            },
         )
         with trusted_urlopen(req, timeout=timeout) as resp:
             raw = resp.read(_MAX_MANIFEST_BYTES + 1)
@@ -101,6 +119,80 @@ def _fetch_json_status(url: str, timeout: float) -> tuple[str, object]:
         return 'error', None
     except (urllib.error.URLError, OSError, ValueError):
         return 'error', None
+
+
+def _valid_external_https_url(url: object) -> str:
+    text = str(url or '').strip()
+    if not text:
+        return ''
+    try:
+        parsed = urllib.parse.urlparse(text)
+    except ValueError:
+        return ''
+    if parsed.scheme.lower() != 'https' or not parsed.hostname:
+        return ''
+    return text
+
+
+def sync_tools_links(raw_links, *, cache_dir: str | os.PathLike | None = None) -> dict[str, str]:
+    """将远端 ``update.json`` 的 ``links`` 实时合并进内存并可选持久化。"""
+    updated: dict[str, str] = {}
+    if isinstance(raw_links, dict):
+        for key in DEFAULT_TOOLS_LINKS:
+            clean = _valid_external_https_url(raw_links.get(key))
+            if clean:
+                updated[key] = clean
+    with _TOOLS_LINKS_LOCK:
+        if updated:
+            _LIVE_TOOLS_LINKS.update(updated)
+        snapshot = dict(_LIVE_TOOLS_LINKS)
+    if updated and cache_dir is not None:
+        try:
+            target = Path(cache_dir) / TOOLS_LINKS_CACHE_FILE
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_suffix('.tmp')
+            tmp.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding='utf-8')
+            os.replace(tmp, target)
+        except OSError:
+            pass
+    return snapshot
+
+
+def load_tools_links_cache(cache_dir: str | os.PathLike | None) -> dict[str, str]:
+    """启动时加载上次同步到本地的「工具与帮助」链接缓存。"""
+    if cache_dir is None:
+        return get_tools_links()
+    try:
+        path = Path(cache_dir) / TOOLS_LINKS_CACHE_FILE
+        if path.is_file():
+            raw = json.loads(path.read_text(encoding='utf-8'))
+            return sync_tools_links(raw)
+    except (OSError, ValueError):
+        pass
+    return get_tools_links()
+
+
+def get_tools_links() -> dict[str, str]:
+    with _TOOLS_LINKS_LOCK:
+        return dict(_LIVE_TOOLS_LINKS)
+
+
+def get_tools_link(key: str) -> str:
+    with _TOOLS_LINKS_LOCK:
+        return _LIVE_TOOLS_LINKS.get(key) or DEFAULT_TOOLS_LINKS.get(key, '')
+
+
+def refresh_tools_links(*, timeout: float = 5.0,
+                        cache_dir: str | os.PathLike | None = None) -> dict[str, str]:
+    """实时拉取本仓 ``update.json`` 同步「工具与帮助」链接（失败时保留现状）。"""
+    for url in _UPDATE_JSON_URLS:
+        status, data = _fetch_json_status(url, timeout)
+        if status == 'ok' and isinstance(data, dict):
+            links = data.get('links')
+            if isinstance(links, dict):
+                return sync_tools_links(links, cache_dir=cache_dir)
+            break
+    return get_tools_links()
 
 
 def _no_release_result() -> dict:
@@ -125,8 +217,10 @@ def _trusted_https_url(url: str) -> bool:
         return False
     host = parsed.hostname.lower().rstrip('.')
     if host in _TRUSTED_ASSET_HOSTS:
-        if host == 'github.com':
+        if host in ('github.com', 'raw.githubusercontent.com'):
             return parsed.path.startswith(f'/{REPO}/')
+        if host == 'api.github.com':
+            return parsed.path.startswith(f'/repos/{REPO}/')
         return True
     return False
 
@@ -185,8 +279,11 @@ def _release_from_payload(data: dict) -> dict | None:
     if channel != STABLE_CHANNEL:
         # 更新频道仅 stable：beta/nightly 等清单一律忽略，避免误推测试版本。
         return None
+    links = data.get('links')
+    if isinstance(links, dict):
+        sync_tools_links(links)
     assets, asset_details = _normalise_assets(data.get('assets') or {})
-    return {
+    result = {
         'version': str(data['version']).lstrip('vV'),
         'html_url': str(data.get('html_url') or REPO_URL),
         'notes': str(data.get('notes') or ''),
@@ -194,6 +291,9 @@ def _release_from_payload(data: dict) -> dict | None:
         'asset_details': asset_details,
         'channel': STABLE_CHANNEL,
     }
+    if isinstance(links, dict):
+        result['links'] = get_tools_links()
+    return result
 
 
 def latest_release(timeout: float = 5.0, *, channel: str = STABLE_CHANNEL) -> dict | None:

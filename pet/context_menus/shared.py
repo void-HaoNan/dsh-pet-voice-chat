@@ -15,7 +15,11 @@ from .. import autostart as autostart_mod
 from .. import catalog
 from .. import feature_activation
 from ..harness_launcher import launch_harness_gui
-from ..updater import QUARK_PAN_URL as QUARK_PAN_URL, REPO_URL as REPO_URL
+from ..updater import (
+    QUARK_PAN_URL as QUARK_PAN_URL,
+    REPO_URL as REPO_URL,
+    get_tools_link,
+)
 from .icons import fitted_pet_pixmap_icon, pet_avatar_menu_icon, vector_menu_icon
 from .menu_styles.common import inherit_menu_style
 
@@ -1183,7 +1187,7 @@ def add_memory_trim(menu: QMenu, pet, *, icons: bool = True):
 
 
 def open_deepseek_web() -> bool:
-    return bool(QDesktopServices.openUrl(QUrl(DEEPSEEK_WEB_URL)))
+    return bool(QDesktopServices.openUrl(QUrl(get_tools_link("deepseek_web_url") or DEEPSEEK_WEB_URL)))
 
 
 def add_deepseek_web(menu: QMenu, *, icons: bool = True):

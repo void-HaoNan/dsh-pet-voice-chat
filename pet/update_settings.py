@@ -419,6 +419,12 @@ class UpdatePage(QWidget):
         layout.addWidget(build_author_section(self))
         layout.addStretch(1)
 
+    def apply_checked_release(self, release: dict | None) -> None:
+        """接收外部（如右键菜单）已检查到的 Release 结果，立即同步更新页状态。"""
+        if not isinstance(release, dict):
+            return
+        self._on_check_finished(release)
+
     def check_for_updates(self) -> None:
         if self._busy:
             return
