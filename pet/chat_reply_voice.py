@@ -86,7 +86,7 @@ def _split_periods(text: str) -> list[str]:
     return parts
 
 
-def clean_for_speech(text: str) -> str:
+def clean_for_speech(text: str, *, strip_urls: bool = True) -> str:
     """把一段 markdown 回复清成"能念"的纯文本。
 
     去代码块（留「代码略」占位：不念代码本身，但要让听的人知道这里跳过了东西）、
@@ -98,7 +98,8 @@ def clean_for_speech(text: str) -> str:
     result = _CODE_BLOCK.sub(" 代码略 ", text)
     result = _IMAGE.sub(" ", result)
     result = _LINK.sub(r"\1", result)
-    result = _BARE_URL.sub(" ", result)
+    if strip_urls:
+        result = _BARE_URL.sub(" ", result)
     result = _INLINE_CODE.sub(r"\1", result)
     result = _TABLE_RULE.sub("", result)
     result = _HEADING.sub("", result)
@@ -162,7 +163,7 @@ def split_sentences(text: str, *, max_chars: int = MAX_SENTENCE_CHARS) -> list[s
     输入应当是 ``clean_for_speech`` 处理过的文本；纯空白与纯标点的碎片会被丢掉，
     免得把空串送进合成、白跑一次网络往返。
     """
-    cleaned = clean_for_speech(text)
+    cleaned = clean_for_speech(text, strip_urls=False)
     if not cleaned:
         return []
     sentences: list[str] = []
@@ -267,7 +268,9 @@ class ChatReplyReader:
         """收到一条完整回复：拆句、替换队列、开始念。"""
         if not self.enabled:
             return
-        sentences = split_sentences(text, max_chars=self._max_chars)
+        sentences = split_sentences(
+            clean_for_speech(text, strip_urls=True), max_chars=self._max_chars
+        )
         if not sentences:
             return
         # 新回复覆盖旧队列：上一轮还没念完的内容直接作废（与通道"新覆盖旧"同口径，

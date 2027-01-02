@@ -396,7 +396,9 @@ class UpdatePage(QWidget):
         notes_layout.addWidget(self.notes_label)
         layout.addWidget(notes_card)
 
-        self.environment_panel = EnvironmentCheckPanel(self.config, self)
+        self.environment_panel = EnvironmentCheckPanel(
+            self.config, self, plugin_host=self.plugin_host
+        )
         layout.addWidget(self.environment_panel)
 
         onboarding_row = QHBoxLayout()

@@ -30,3 +30,4 @@
 | [DSH-REQUEST-EVENT-CATALOG.md](DSH-REQUEST-EVENT-CATALOG.md) | DSH 请求事件目录与本地有界提示语义。 | 改 DSH 联动事件时。 |
 | [NETWORK-PROXY-AND-VPN-2026-09-22.md](NETWORK-PROXY-AND-VPN-2026-09-22.md) | 联网与系统代理/VPN 分流口径（对话/联网搜索/TTS/更新/模型下载/本地服务；历史实测已标注归档）。 | 改任何联网请求或排查代理问题时。 |
 | [WINDOW_PY_SPLIT_GUIDE.md](WINDOW_PY_SPLIT_GUIDE.md) | 桌宠窗口拆分/控制器组织约定。 | 改 `pet/window.py` 或新增控制器前。 |
+| [RELEASE_SMOKE_CHECKLIST.md](RELEASE_SMOKE_CHECKLIST.md) | 发版与界面改动 5 分钟真机冒烟清单（浅/深色、高 DPI、设置、插件/直播、语音与版本卫生）。 | 发版或改动 UI/插件交互前。 |

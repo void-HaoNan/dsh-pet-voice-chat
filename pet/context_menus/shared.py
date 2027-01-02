@@ -331,7 +331,10 @@ def add_tray_action(menu: QMenu, text: str, callback):
 
 def has_busy_icon_pool(menu: QMenu) -> bool:
     """菜单子树里是否仍有动画缩略图解码线程在跑（避免延迟命令被析构轮询拖慢 3s）。"""
-    for submenu in menu.findChildren(QMenu):
+    finder = getattr(menu, "findChildren", None)
+    if not callable(finder):
+        return False
+    for submenu in finder(QMenu):
         pool = getattr(submenu, "_animation_icon_pool", None)
         if pool is not None:
             try:
